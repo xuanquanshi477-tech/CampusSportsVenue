@@ -1,0 +1,60 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: sports-venue
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${DB_URL:jdbc:mysql://localhost:${DB_PORT:3306}/sports_venue?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USER:sports_venue}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 3000
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    serialization:
+      write-dates-as-timestamps: false
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    default-fetch-size: 100
+
+app:
+  slot:
+    generate-days: 14
+  reservation:
+    cancel-before-minutes: 120
+  waitlist:
+    confirm-minutes: 10
+    max-queue-size: 20
+  quota:
+    enabled: true
+    window-days: 7
+  closure:
+    max-days: 90
+    min-lead-days: 0
+  job:
+    release-interval-ms: 300000
+    waitlist-interval-ms: 60000
+    closure-interval-ms: 60000
+    teamup-interval-ms: 600000
+    enabled: true
+  security:
+    # 生产部署必须通过环境变量 TOKEN_SECRET 注入 >= 32 位高熵随机密钥；
+    # 未配置时仅允许在启动期生成进程内随机临时密钥（重启即失效，禁止使用硬编码静态弱密钥）。
+    token-secret: ${TOKEN_SECRET:}
+    token-ttl-minutes: 720
+    # 免密登录（POST /api/auth/dev-login）默认关闭，仅本地开发显式设置 DEV_LOGIN_ENABLED=true 且从本机回环地址访问时可用
+    dev-login-enabled: ${DEV_LOGIN_ENABLED:false}
+
+logging:
+  level:
+    com.campus.sports: info
+  file:
+    name: logs/sports-venue.log

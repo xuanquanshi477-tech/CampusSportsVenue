@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 校园体育设施借用系统</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <script>
+    (function () {
+      if (!sessionStorage.getItem('token')) return;
+      var u = {};
+      try { u = JSON.parse(sessionStorage.getItem('user') || '{}'); } catch (e) { }
+      var admin = u.role === 'VENUE_ADMIN' || u.role === 'SPORTS_ADMIN';
+      location.replace(admin ? '/pages/admin.html' : '/pages/slots.html');
+    })();
+  </script>
+</head>
+<body class="auth-body">
+
+<div class="auth-split">
+
+  <!-- 左：场地意象（内联 SVG，离线可用，不依赖外部图片） -->
+  <aside class="auth-art" aria-hidden="true">
+    <svg class="auth-art-svg" viewBox="0 0 800 1100"
+         preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="veil" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#05100C" stop-opacity="0"/>
+          <stop offset="70%" stop-color="#05100C" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#05100C" stop-opacity=".32"/>
+        </linearGradient>
+        <pattern id="net" width="4" height="4" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r=".75" fill="#EAF0EC" opacity=".10"/>
+        </pattern>
+      </defs>
+
+      <!-- 球场：边线 / 中圈 / 禁区 -->
+      <g stroke="#EAF0EC" stroke-opacity=".26" fill="none" stroke-width="2">
+        <rect x="52" y="150" width="696" height="800"/>
+        <line x1="52" y1="550" x2="748" y2="550"/>
+        <circle cx="400" cy="550" r="104"/>
+        <rect x="52" y="392" width="118" height="316"/>
+        <rect x="630" y="392" width="118" height="316"/>
+        <circle cx="170" cy="550" r="42"/>
+        <circle cx="630" cy="550" r="42"/>
+      </g>
+
+      <!-- 跑道弧线 -->
+      <g stroke="#EAF0EC" stroke-opacity=".13" fill="none" stroke-width="1.5">
+        <path d="M -60 1000 A 430 430 0 0 1 860 1000"/>
+        <path d="M -60 1042 A 472 472 0 0 1 860 1042"/>
+        <path d="M -60 1084 A 514 514 0 0 1 860 1084"/>
+      </g>
+
+      <!-- 大编号水印 -->
+      <text x="740" y="332" text-anchor="end" fill="#EAF0EC" opacity=".07"
+            font-family="'Cascadia Mono','SF Mono',Consolas,monospace"
+            font-size="210" font-weight="700" letter-spacing="-12">01</text>
+
+      <!-- 网点 + 底部压暗（阴阳过渡） -->
+      <rect width="800" height="1100" fill="url(#net)"/>
+      <rect width="800" height="1100" fill="url(#veil)"/>
+    </svg>
+
+    <div class="auth-art-caption">
+      <div class="cap-kicker">CAMPUS SPORTS FACILITY</div>
+      <div class="cap-title">场地 · 预约 · 核销</div>
+      <div class="cap-meta">6 类场地　16 块场　14 天档期</div>
+    </div>
+  </aside>
+
+  <!-- 右：登录表单 -->
+  <main class="auth-panel">
+    <div class="auth-form">
+      <h1>校园体育设施借用</h1>
+      <p class="auth-sub">使用学号 / 工号与密码登录</p>
+
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="account">账号</label>
+          <input id="account" name="account" autocomplete="username"
+                 placeholder="如 2021001" spellcheck="false">
+        </div>
+
+        <div class="field">
+          <label for="password">密码</label>
+          <div class="pw">
+            <input id="password" name="password" type="password"
+                   autocomplete="current-password" placeholder="请输入密码">
+            <button type="button" class="pw-toggle" id="togglePw">显示</button>
+          </div>
+        </div>
+
+        <div class="form-error" id="formError"></div>
+
+        <button type="submit" class="primary block" id="btnLogin">登录</button>
+      </form>
+
+      <div class="auth-demo">
+        <div class="xs muted" style="margin-bottom:6px">演示账号（点击填入，密码均为 123456）</div>
+        <div class="demo-list" id="quick"></div>
+      </div>
+
+      <p class="auth-foot">
+        课程演示环境 · 密码以 PBKDF2 加密存储<br>
+        生产环境由校园统一身份认证换取令牌
+      </p>
+    </div>
+  </main>
+
+</div>
+
+<script src="/js/request.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/pages/login.js"></script>
+</body>
+</html>

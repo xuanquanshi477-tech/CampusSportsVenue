@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.EquipmentMapper">
+
+    <select id="listAll" resultType="com.campus.sports.domain.entity.Equipment">
+        SELECT e.equipment_id, e.name, e.sport_id, e.total_qty, e.available_qty,
+               e.deposit_note, e.status, e.created_at, sp.sport_name AS sport_name
+        FROM equipment e
+        LEFT JOIN sport sp ON sp.sport_id = e.sport_id
+        <where>
+            <if test="!includeDisabled">
+                AND e.status = 'AVAILABLE'
+            </if>
+        </where>
+        ORDER BY e.equipment_id
+    </select>
+
+    <select id="getById" resultType="com.campus.sports.domain.entity.Equipment">
+        SELECT e.equipment_id, e.name, e.sport_id, e.total_qty, e.available_qty,
+               e.deposit_note, e.status, e.created_at, sp.sport_name AS sport_name
+        FROM equipment e
+        LEFT JOIN sport sp ON sp.sport_id = e.sport_id
+        WHERE e.equipment_id = #{equipmentId}
+    </select>
+
+    <select id="countByName" resultType="int">
+        SELECT COUNT(1) FROM equipment WHERE name = #{name}
+    </select>
+
+    <insert id="insertEquipment" useGeneratedKeys="true" keyProperty="equipmentId">
+        INSERT INTO equipment (name, sport_id, total_qty, available_qty, deposit_note, status)
+        VALUES (#{name}, #{sportId}, #{totalQty}, #{availableQty}, #{depositNote}, #{status})
+    </insert>
+
+    <update id="deductStock">
+        UPDATE equipment
+           SET available_qty = available_qty - #{qty}
+         WHERE equipment_id = #{equipmentId}
+           AND status = 'AVAILABLE'
+           AND available_qty &gt;= #{qty}
+    </update>
+
+    <update id="restoreStock">
+        UPDATE equipment
+           SET available_qty = LEAST(total_qty, available_qty + #{qty})
+         WHERE equipment_id = #{equipmentId}
+    </update>
+
+    <insert id="insertLoan" useGeneratedKeys="true" keyProperty="loanId">
+        INSERT INTO equipment_loan (reservation_id, equipment_id, user_id, quantity, status)
+        VALUES (#{reservationId}, #{equipmentId}, #{userId}, #{quantity}, #{status})
+    </insert>
+
+    <sql id="loanViewCols">
+        l.loan_id, l.reservation_id, l.equipment_id, l.user_id, l.quantity, l.status,
+        l.borrowed_at, l.returned_at, l.operator_id, l.created_at,
+        e.name AS equipment_name,
+        u.name AS user_name, u.account AS user_account,
+        vt.type_name AS venue_type_name, c.court_no AS court_no
+    </sql>
+
+    <sql id="loanJoins">
+        FROM equipment_loan l
+        JOIN equipment e ON e.equipment_id = l.equipment_id
+        JOIN sys_user u ON u.user_id = l.user_id
+        LEFT JOIN reservation r ON r.reservation_id = l.reservation_id
+        LEFT JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        LEFT JOIN court c ON c.court_id = r.court_id
+    </sql>
+
+    <select id="getLoanById" resultType="com.campus.sports.domain.entity.EquipmentLoan">
+        SELECT <include refid="loanViewCols"/>
+        <include refid="loanJoins"/>
+        WHERE l.loan_id = #{loanId}
+    </select>
+
+    <select id="listLoansByUser" resultType="com.campus.sports.domain.entity.EquipmentLoan">
+        SELECT <include refid="loanViewCols"/>
+        <include refid="loanJoins"/>
+        WHERE l.user_id = #{userId}
+        ORDER BY l.loan_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listLoansAll" resultType="com.campus.sports.domain.entity.EquipmentLoan">
+        SELECT <include refid="loanViewCols"/>
+        <include refid="loanJoins"/>
+        <where>
+            <if test="status != null and status != ''">
+                AND l.status = #{status}
+            </if>
+        </where>
+        ORDER BY l.loan_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listReservedByReservation" resultType="com.campus.sports.domain.entity.EquipmentLoan">
+        SELECT loan_id, reservation_id, equipment_id, user_id, quantity, status, created_at
+        FROM equipment_loan
+        WHERE reservation_id = #{reservationId} AND status = 'RESERVED'
+    </select>
+
+    <update id="markLoanStatus">
+        UPDATE equipment_loan
+           SET status = #{toStatus},
+               borrowed_at = IFNULL(#{borrowedAt}, borrowed_at),
+               returned_at = IFNULL(#{returnedAt}, returned_at),
+               operator_id = IFNULL(#{operatorId}, operator_id)
+         WHERE loan_id = #{loanId}
+           AND status = #{fromStatus}
+    </update>
+
+    <select id="countLoansByUser" resultType="int">
+        SELECT COUNT(*) FROM equipment_loan WHERE user_id = #{userId} AND status &lt;&gt; 'CANCELLED'
+    </select>
+
+    <select id="sumActiveQtyByUser" resultType="int">
+        SELECT COALESCE(SUM(quantity), 0)
+        FROM equipment_loan
+        WHERE user_id = #{userId}
+          AND status IN ('RESERVED', 'BORROWED')
+    </select>
+
+    <select id="listExpiredStandaloneReserved" resultType="com.campus.sports.domain.entity.EquipmentLoan">
+        SELECT loan_id, reservation_id, equipment_id, user_id, quantity, status, created_at
+        FROM equipment_loan
+        WHERE reservation_id IS NULL
+          AND status = 'RESERVED'
+          AND created_at &lt; #{before}
+        ORDER BY loan_id ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

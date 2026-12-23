@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.SlotMapper">
+
+    <select id="listByCourtAndDate" resultType="com.campus.sports.domain.entity.TimeSlot">
+        SELECT slot_id, court_id, slot_date, start_time, end_time, status, reservation_id, version
+        FROM time_slot
+        WHERE court_id = #{courtId} AND slot_date = #{slotDate}
+        ORDER BY start_time
+    </select>
+
+    <select id="listByCourtAndStartTimes" resultType="com.campus.sports.domain.entity.TimeSlot">
+        SELECT slot_id, court_id, slot_date, start_time, end_time, status, reservation_id, version
+        FROM time_slot
+        WHERE court_id = #{courtId}
+          AND slot_date = #{slotDate}
+          AND start_time IN
+        <foreach collection="startTimes" item="t" open="(" separator="," close=")">
+            #{t}
+        </foreach>
+        ORDER BY slot_id
+    </select>
+
+    <!-- 条件更新：占位成功返回 1，返回 0 表示已被他人抢占 / 版本已变 -->
+    <update id="occupy">
+        UPDATE time_slot
+           SET status = 'BOOKED',
+               reservation_id = #{reservationId},
+               version = version + 1
+         WHERE slot_id = #{slotId}
+           AND status = 'FREE'
+        <if test="version != null">
+           AND version = #{version}
+        </if>
+    </update>
+
+    <update id="releaseByReservation">
+        UPDATE time_slot
+           SET status = 'FREE',
+               reservation_id = NULL,
+               version = version + 1
+         WHERE reservation_id = #{reservationId}
+           AND status = 'BOOKED'
+    </update>
+
+    <!-- 依赖 uk_court_slot 静默跳过已存在的场次，保证任务可重跑 -->
+    <insert id="batchInsertIgnore">
+        INSERT IGNORE INTO time_slot (court_id, slot_date, start_time, end_time, status)
+        VALUES
+        <foreach collection="list" item="s" separator=",">
+            (#{s.courtId}, #{s.slotDate}, #{s.startTime}, #{s.endTime}, IFNULL(#{s.status}, 'FREE'))
+        </foreach>
+    </insert>
+
+    <select id="listDayView" resultType="com.campus.sports.domain.entity.TimeSlot">
+        SELECT s.slot_id, s.court_id, s.slot_date, s.start_time, s.end_time, s.status,
+               s.reservation_id, s.version,
+               c.venue_type_id, vt.type_name AS venue_type_name, c.court_no
+        FROM time_slot s
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE s.slot_date = #{slotDate}
+          AND c.status = 'AVAILABLE'
+        <if test="venueTypeId != null">
+            AND vt.venue_type_id = #{venueTypeId}
+        </if>
+        <if test="sportId != null">
+            AND EXISTS (SELECT 1 FROM venue_type_sport vts
+                         WHERE vts.venue_type_id = vt.venue_type_id
+                           AND vts.sport_id = #{sportId})
+        </if>
+        ORDER BY vt.venue_type_id, c.court_no, s.start_time
+    </select>
+
+    <select id="listUserOccupied" resultType="com.campus.sports.domain.entity.TimeSlot">
+        SELECT s.slot_id, s.slot_date, s.start_time, s.end_time, s.status
+        FROM time_slot s
+        JOIN reservation r ON r.reservation_id = s.reservation_id
+        WHERE r.user_id = #{userId}
+          AND s.slot_date = #{slotDate}
+          AND r.status IN ('UNPAID', 'PENDING', 'CHECKED_IN')
+    </select>
+
+    <select id="countFreeByCourtAndDate" resultType="int">
+        SELECT COUNT(*) FROM time_slot
+        WHERE court_id = #{courtId} AND slot_date = #{slotDate} AND status = 'FREE'
+    </select>
+
+    <!-- 配额分母：某日期区间内"可用"的时段数（FREE + BOOKED，不含 DISABLED/RELEASED/LOCKED 及非可用场地） -->
+    <select id="countSlots" resultType="int">
+        SELECT COUNT(*)
+        FROM time_slot s
+        JOIN court c ON c.court_id = s.court_id
+        WHERE s.slot_date BETWEEN #{from} AND #{to}
+          AND c.status = 'AVAILABLE'
+          AND s.status IN
+        <foreach collection="statuses" item="st" open="(" separator="," close=")">
+            #{st}
+        </foreach>
+    </select>
+
+    <!-- 配额分子：某日某类型已占时段数。口径与 StatMapper.utilization 一致 -->
+    <select id="countBookedByType" resultType="int">
+        SELECT COUNT(*)
+        FROM time_slot s
+        JOIN reservation r ON r.reservation_id = s.reservation_id
+        WHERE s.slot_date = #{slotDate}
+          AND s.status = 'BOOKED'
+          AND r.res_type = #{resType}
+    </select>
+
+    <select id="getDetail" resultType="com.campus.sports.domain.entity.TimeSlot">
+        SELECT s.slot_id, s.court_id, s.slot_date, s.start_time, s.end_time, s.status,
+               s.reservation_id, s.version,
+               c.venue_type_id, c.court_no, vt.type_name AS venue_type_name
+        FROM time_slot s
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE s.slot_id = #{slotId}
+    </select>
+
+    <!-- 停用前的受影响清单：范围内已占用且关联了预约的时段，顺带带出预约人 -->
+    <select id="listBookedInRange" resultType="com.campus.sports.domain.entity.TimeSlot">
+        SELECT s.slot_id, s.court_id, s.slot_date, s.start_time, s.end_time, s.status,
+               s.reservation_id, c.court_no, vt.type_name AS venue_type_name,
+               u.user_id, u.name AS username, r.res_type, r.status AS res_status
+        FROM time_slot s
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        LEFT JOIN reservation r ON r.reservation_id = s.reservation_id
+        LEFT JOIN sys_user u ON u.user_id = r.user_id
+        WHERE s.slot_date BETWEEN #{startDate} AND #{endDate}
+          AND s.status = 'BOOKED'
+          AND c.venue_type_id = #{venueTypeId}
+        <if test="courtId != null">
+            AND s.court_id = #{courtId}
+        </if>
+        ORDER BY s.slot_date, c.court_no, s.start_time
+    </select>
+
+    <!-- 停用：只动 BOOKED 的行，FREE 的不动（FREE 的用 restoreRange 反向处理） -->
+    <update id="disableRange">
+        UPDATE time_slot s
+        JOIN court c ON c.court_id = s.court_id
+           SET s.status = 'DISABLED',
+               s.version = s.version + 1
+         WHERE s.slot_date BETWEEN #{startDate} AND #{endDate}
+           AND c.venue_type_id = #{venueTypeId}
+           AND s.status = 'FREE'
+        <if test="courtId != null">
+            AND s.court_id = #{courtId}
+        </if>
+    </update>
+
+    <update id="restoreRange">
+        UPDATE time_slot s
+        JOIN court c ON c.court_id = s.court_id
+           SET s.status = 'FREE',
+               s.version = s.version + 1
+         WHERE s.slot_date BETWEEN #{startDate} AND #{endDate}
+           AND c.venue_type_id = #{venueTypeId}
+           AND s.status = 'DISABLED'
+           AND s.reservation_id IS NULL
+        <if test="courtId != null">
+            AND s.court_id = #{courtId}
+        </if>
+    </update>
+
+    <select id="listSlotIdsByReservation" resultType="long">
+        SELECT slot_id FROM time_slot WHERE reservation_id = #{reservationId} ORDER BY slot_id
+    </select>
+
+    <!-- 停用：已占用时段直接转 DEPRECATED，保留 reservation_id 以便恢复时能找回归属 -->
+    <update id="markStatusByIds">
+        UPDATE time_slot
+           SET status = #{to},
+               version = version + 1
+         WHERE slot_id IN
+        <foreach collection="slotIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        <if test="from != null">
+            AND status = #{from}
+        </if>
+    </update>
+    <select id="maxSlotDate" resultType="java.time.LocalDate">
+        SELECT MAX(slot_date) FROM time_slot
+    </select>
+
+</mapper>

@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.ReservationMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="reservationId">
+        INSERT INTO reservation (user_id, club_id, venue_type_id, res_type, status, priority,
+                                 plan_id, checkin_deadline, qr_token, client_token,
+                                 court_id, first_slot_date, last_slot_date,
+                                 first_start_time, last_end_time,
+                                 amount, pay_status, pay_deadline)
+        VALUES (#{userId}, #{clubId}, #{venueTypeId}, #{resType}, #{status}, #{priority},
+                #{planId}, #{checkinDeadline}, #{qrToken}, #{clientToken},
+                #{courtId}, #{firstSlotDate}, #{lastSlotDate},
+                #{firstStartTime}, #{lastEndTime},
+                IFNULL(#{amount}, 0), IFNULL(#{payStatus}, 'FREE'), #{payDeadline})
+    </insert>
+
+    <sql id="baseCols">
+        reservation_id, user_id, club_id, venue_type_id, res_type, status, priority,
+        plan_id, checkin_deadline, qr_token, client_token,
+        court_id, first_slot_date, last_slot_date, first_start_time, last_end_time,
+        amount, pay_status, pay_deadline,
+        created_at
+    </sql>
+
+    <!--
+      展示列：日期与场地优先取下单快照，快照为空（历史数据）再回落到时段表。
+      为什么不能只查时段表：取消/爽约/停用都会把 time_slot.reservation_id 置空，
+      那时"我的预约"里这一笔就变成了没有日期、没有场地号的空壳。
+    -->
+    <sql id="viewCols">
+        COALESCE(r.first_slot_date, (SELECT s.slot_date FROM time_slot s
+                  WHERE s.reservation_id = r.reservation_id ORDER BY s.start_time LIMIT 1)) AS slot_date,
+        COALESCE(r.first_start_time, (SELECT s.start_time FROM time_slot s
+                  WHERE s.reservation_id = r.reservation_id ORDER BY s.start_time LIMIT 1)) AS start_time,
+        COALESCE(r.last_end_time, (SELECT s.end_time FROM time_slot s
+                  WHERE s.reservation_id = r.reservation_id ORDER BY s.end_time DESC LIMIT 1)) AS end_time,
+        (SELECT c.court_no FROM court c WHERE c.court_id = COALESCE(r.court_id,
+                  (SELECT s.court_id FROM time_slot s
+                    WHERE s.reservation_id = r.reservation_id LIMIT 1))) AS court_no
+    </sql>
+
+    <select id="getById" resultType="com.campus.sports.domain.entity.Reservation">
+        SELECT <include refid="baseCols"/> FROM reservation WHERE reservation_id = #{reservationId}
+    </select>
+
+    <select id="getByQrToken" resultType="com.campus.sports.domain.entity.Reservation">
+        SELECT <include refid="baseCols"/> FROM reservation WHERE qr_token = #{qrToken}
+    </select>
+
+    <select id="getByUserAndToken" resultType="com.campus.sports.domain.entity.Reservation">
+        SELECT <include refid="baseCols"/>
+        FROM reservation
+        WHERE user_id = #{userId} AND client_token = #{clientToken}
+        LIMIT 1
+    </select>
+
+    <!-- 详情：取首个时段的日期/开始时间与末个时段的结束时间，避免 GROUP BY -->
+    <select id="getDetailById" resultType="com.campus.sports.domain.entity.Reservation">
+        SELECT r.reservation_id, r.user_id, r.club_id, r.venue_type_id, r.res_type, r.status,
+               r.priority, r.plan_id, r.checkin_deadline, r.qr_token, r.client_token,
+               r.amount, r.pay_status, r.pay_deadline, r.created_at,
+               vt.type_name AS venue_type_name,
+               <include refid="viewCols"/>
+        FROM reservation r
+        LEFT JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        WHERE r.reservation_id = #{reservationId}
+    </select>
+
+    <!-- 状态流转：条件更新，返回 0 表示状态已变化（被他人处理或已核销） -->
+
+    <update id="markCheckedIn">
+        UPDATE reservation SET status = 'CHECKED_IN'
+         WHERE reservation_id = #{reservationId} AND status = 'PENDING'
+    </update>
+
+    <update id="markCompleted">
+        UPDATE reservation SET status = 'COMPLETED'
+         WHERE reservation_id = #{reservationId} AND status = 'CHECKED_IN'
+    </update>
+
+    <update id="markCancelled">
+        UPDATE reservation SET status = 'CANCELLED'
+         WHERE reservation_id = #{reservationId} AND status IN ('UNPAID', 'PENDING')
+    </update>
+
+    <update id="markNoShow">
+        UPDATE reservation SET status = 'NO_SHOW'
+         WHERE reservation_id = #{reservationId} AND status = 'PENDING'
+    </update>
+
+    <update id="markPaid">
+        UPDATE reservation SET status = 'PENDING', pay_status = 'PAID'
+         WHERE reservation_id = #{reservationId} AND status = 'UNPAID'
+    </update>
+
+    <update id="markPayStatus">
+        UPDATE reservation SET pay_status = #{payStatus}
+         WHERE reservation_id = #{reservationId}
+    </update>
+
+    <update id="markUnpaidCancelled">
+        UPDATE reservation SET status = 'CANCELLED', pay_status = 'CLOSED'
+         WHERE reservation_id = #{reservationId} AND status = 'UNPAID'
+    </update>
+
+    <sql id="mineWhere">
+        <where>
+            r.user_id = #{userId}
+            <if test="status != null and status != ''">
+                AND r.status = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="pageMine" resultType="com.campus.sports.domain.entity.Reservation">
+        SELECT r.reservation_id, r.user_id, r.club_id, r.venue_type_id, r.res_type, r.status,
+               r.priority, r.plan_id, r.checkin_deadline, r.qr_token, r.client_token,
+               r.amount, r.pay_status, r.pay_deadline, r.created_at,
+               vt.type_name AS venue_type_name,
+               <include refid="viewCols"/>
+        FROM reservation r
+        LEFT JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        <include refid="mineWhere"/>
+        ORDER BY r.created_at DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countMine" resultType="long">
+        SELECT COUNT(*) FROM reservation r
+        <include refid="mineWhere"/>
+    </select>
+
+    <select id="listTimeoutIds" resultType="long">
+        SELECT reservation_id
+        FROM reservation
+        WHERE status = 'PENDING' AND checkin_deadline &lt; #{now}
+        ORDER BY checkin_deadline
+        LIMIT #{limit}
+    </select>
+
+    <select id="listUnpaidTimeoutIds" resultType="long">
+        SELECT reservation_id
+        FROM reservation
+        WHERE status = 'UNPAID' AND pay_deadline IS NOT NULL AND pay_deadline &lt; #{now}
+        ORDER BY pay_deadline
+        LIMIT #{limit}
+    </select>
+
+    <select id="listFinishedIds" resultType="long">
+        SELECT r.reservation_id
+        FROM reservation r
+        WHERE r.status = 'CHECKED_IN'
+          AND EXISTS (SELECT 1 FROM time_slot s
+                       WHERE s.reservation_id = r.reservation_id
+                         AND TIMESTAMP(s.slot_date, s.end_time) &lt; #{now})
+        LIMIT #{limit}
+    </select>
+
+    <!-- 停用/征用：仅释放未核销的 UNPAID 与 PENDING；已核销(CHECKED_IN)属于服务已提供，不再释放退款 -->
+    <update id="markReleased">
+        UPDATE reservation SET status = 'RELEASED'
+         WHERE reservation_id = #{reservationId}
+           AND status IN ('UNPAID', 'PENDING')
+    </update>
+
+    <update id="markReleasedByPlan">
+        UPDATE reservation SET status = 'RELEASED'
+         WHERE plan_id = #{planId}
+           AND status IN ('PENDING', 'CHECKED_IN')
+    </update>
+
+    <select id="listByPlan" resultType="long">
+        SELECT reservation_id
+        FROM reservation
+        WHERE plan_id = #{planId}
+          AND status IN ('PENDING', 'CHECKED_IN')
+        ORDER BY reservation_id
+    </select>
+
+    <select id="countSlots" resultType="int">
+        SELECT COUNT(*) FROM time_slot WHERE reservation_id = #{reservationId}
+    </select>
+
+    <select id="listActiveByUserAndDate" resultType="com.campus.sports.domain.entity.Reservation">
+        SELECT DISTINCT r.reservation_id, r.user_id, r.club_id, r.venue_type_id, r.res_type,
+               r.status, r.priority, r.plan_id, r.checkin_deadline, r.qr_token, r.created_at
+        FROM reservation r
+        JOIN time_slot s ON s.reservation_id = r.reservation_id
+        WHERE r.user_id = #{userId}
+          AND s.slot_date = #{slotDate}
+          AND r.status IN ('UNPAID', 'PENDING', 'CHECKED_IN')
+    </select>
+
+    <sql id="allWhere">
+        <where>
+            <if test="status != null and status != ''">
+                AND r.status = #{status}
+            </if>
+            <if test="from != null or to != null">
+                AND EXISTS (SELECT 1 FROM time_slot s
+                             WHERE s.reservation_id = r.reservation_id
+                             <if test="from != null"> AND s.slot_date &gt;= #{from}</if>
+                             <if test="to != null"> AND s.slot_date &lt;= #{to}</if>)
+            </if>
+        </where>
+    </sql>
+
+    <select id="pageAll" resultType="com.campus.sports.domain.entity.Reservation">
+        SELECT r.reservation_id, r.user_id, r.club_id, r.venue_type_id, r.res_type, r.status,
+               r.priority, r.plan_id, r.checkin_deadline, r.qr_token, r.client_token, r.created_at,
+               vt.type_name AS venue_type_name,
+               (SELECT c.court_no FROM time_slot s JOIN court c ON c.court_id = s.court_id
+                 WHERE s.reservation_id = r.reservation_id LIMIT 1) AS court_no,
+               (SELECT s.slot_date FROM time_slot s WHERE s.reservation_id = r.reservation_id
+                 ORDER BY s.start_time LIMIT 1) AS slot_date,
+               (SELECT s.start_time FROM time_slot s WHERE s.reservation_id = r.reservation_id
+                 ORDER BY s.start_time LIMIT 1) AS start_time,
+               (SELECT s.end_time FROM time_slot s WHERE s.reservation_id = r.reservation_id
+                 ORDER BY s.end_time DESC LIMIT 1) AS end_time
+        FROM reservation r
+        LEFT JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        <include refid="allWhere"/>
+        ORDER BY r.created_at DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countAll" resultType="long">
+        SELECT COUNT(*) FROM reservation r
+        <include refid="allWhere"/>
+    </select>
+
+    <select id="getOwnerId" resultType="java.lang.Long">
+        SELECT user_id FROM reservation WHERE reservation_id = #{reservationId}
+    </select>
+
+    <!-- 活动征用台账：标题落在核销备注里（"临时活动征用：校运会"），避免为此再加一张表 -->
+    <select id="listActivities" resultType="com.campus.sports.domain.dto.vo.ActivityVO">
+        SELECT r.reservation_id, r.status, r.created_at,
+               vt.type_name AS venue_type_name,
+               <include refid="viewCols"/>,
+               (SELECT ck.remark FROM checkin_record ck WHERE ck.reservation_id = r.reservation_id
+                 LIMIT 1) AS title
+        FROM reservation r
+        LEFT JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        WHERE r.res_type = 'ACTIVITY'
+        ORDER BY r.reservation_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 今日待核销看板：管理端搜索姓名/学号/场地名/场地号并一键核销 -->
+    <select id="listPendingForCheckin" resultType="com.campus.sports.domain.dto.vo.PendingCheckinVO">
+        SELECT r.reservation_id, r.user_id, u.name AS user_name, u.account AS user_account,
+               vt.type_name AS venue_type_name,
+               <include refid="viewCols"/>,
+               r.res_type, r.checkin_deadline, r.qr_token, r.amount, r.pay_status
+        FROM reservation r
+        JOIN sys_user u ON u.user_id = r.user_id
+        LEFT JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        LEFT JOIN court c ON c.court_id = r.court_id
+        WHERE r.status = 'PENDING'
+        <if test="slotDate != null">
+            AND COALESCE(r.first_slot_date,
+                (SELECT s.slot_date FROM time_slot s WHERE s.reservation_id = r.reservation_id LIMIT 1)) = #{slotDate}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (u.name LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.account LIKE CONCAT('%', #{keyword}, '%')
+                 OR vt.type_name LIKE CONCAT('%', #{keyword}, '%')
+                 OR c.court_no LIKE CONCAT('%', #{keyword}, '%')
+                 OR r.qr_token LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY r.checkin_deadline ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="summarizeByUser" resultType="map">
+        SELECT
+            COUNT(*) AS totalCount,
+            IFNULL(SUM(CASE WHEN status IN ('CHECKED_IN', 'COMPLETED') THEN 1 ELSE 0 END), 0) AS checkedInCount,
+            IFNULL(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completedCount,
+            IFNULL(SUM(CASE WHEN status = 'NO_SHOW' THEN 1 ELSE 0 END), 0) AS noShowCount,
+            IFNULL(SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END), 0) AS pendingCount,
+            IFNULL(SUM(CASE WHEN status = 'UNPAID' THEN 1 ELSE 0 END), 0) AS unpaidCount
+        FROM reservation
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="favoriteVenueTypeByUser" resultType="string">
+        SELECT vt.type_name
+        FROM reservation r
+        JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        WHERE r.user_id = #{userId}
+          AND r.status IN ('PENDING', 'CHECKED_IN', 'COMPLETED')
+        GROUP BY vt.venue_type_id, vt.type_name
+        ORDER BY COUNT(*) DESC
+        LIMIT 1
+    </select>
+
+</mapper>

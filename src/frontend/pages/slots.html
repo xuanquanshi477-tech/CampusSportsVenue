@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>查空场 · 校园体育设施</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/agent.css">
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <div class="brand">校园体育设施借用</div>
+    <div id="who" class="who"></div>
+  </div>
+  <div class="nav">
+    <a href="/pages/slots.html" class="active" data-role="booker">查空场</a>
+    <a href="/pages/teamups.html" data-role="booker">组局</a>
+    <a href="/pages/my.html" data-role="booker">我的预约</a>
+    <a href="/pages/messages.html">消息</a>
+    <a href="/pages/admin.html" data-role="admin">管理端</a>
+    <a href="javascript:auth.logout()">退出</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="board-no">Schedule / 01</div>
+    <div>
+      <h1>查空场</h1>
+      <div class="sub">选日期与场地类型；点连续时段可一次预约，最多选 6 个连续时段</div>
+    </div>
+    <div class="xs muted num page-stat" id="dayStat"></div>
+  </div>
+
+  <div id="annBanner"></div>
+
+  <div class="card">
+    <div class="row">
+      <input type="date" id="date" class="grow">
+      <select id="venueType">
+        <option value="">全部场地</option>
+      </select>
+      <button id="btnQuery" class="primary">查询</button>
+    </div>
+  </div>
+
+  <div id="courts"></div>
+
+  <div class="card sticky-bar" id="bar" style="display:none">
+    <div class="row">
+      <div class="grow small" id="picked">未选择时段</div>
+      <button class="primary" id="btnSubmit" disabled>提交预约</button>
+    </div>
+    <div class="equip-bar">
+      <span class="xs muted">顺带借用器材（可选）：</span>
+      <select id="equipSel" class="small" style="height:28px;max-width:240px">
+        <option value="">不借用器材</option>
+      </select>
+      <input id="equipQty" type="number" min="1" max="5" value="1" style="width:58px;height:28px;text-align:center" title="借用数量">
+      <span class="xs muted">件（凭校园卡前台免费领用）</span>
+    </div>
+  </div>
+</div>
+
+<script src="/js/request.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/pages/slots.js"></script>
+<script src="/js/agent.js"></script>
+</body>
+</html>

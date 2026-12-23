@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.NotificationMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="noticeId">
+        INSERT INTO notification (user_id, notice_type, title, content, is_read)
+        VALUES (#{userId}, #{noticeType}, #{title}, #{content}, 0)
+    </insert>
+
+    <select id="listByUser" resultType="com.campus.sports.domain.entity.Notification">
+        SELECT notice_id, user_id, notice_type, title, content, is_read, created_at
+        FROM notification
+        WHERE user_id = #{userId}
+        ORDER BY notice_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <sql id="pageWhere">
+        WHERE user_id = #{userId}
+        <if test="type != null and type != ''">
+            AND notice_type = #{type}
+        </if>
+        <if test="unreadOnly">
+            AND is_read = 0
+        </if>
+    </sql>
+
+    <select id="pageByUser" resultType="com.campus.sports.domain.entity.Notification">
+        SELECT notice_id, user_id, notice_type, title, content, is_read, created_at
+        FROM notification
+        <include refid="pageWhere"/>
+        ORDER BY notice_id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(*) FROM notification
+        <include refid="pageWhere"/>
+    </select>
+
+    <select id="countGroupByType" resultType="map">
+        SELECT notice_type AS type, COUNT(*) AS cnt
+        FROM notification
+        WHERE user_id = #{userId}
+        GROUP BY notice_type
+    </select>
+
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*) FROM notification WHERE user_id = #{userId} AND is_read = 0
+    </select>
+
+    <update id="markRead">
+        UPDATE notification SET is_read = 1
+        WHERE notice_id = #{noticeId} AND user_id = #{userId}
+    </update>
+
+    <update id="markAllRead">
+        UPDATE notification SET is_read = 1
+        WHERE user_id = #{userId} AND is_read = 0
+    </update>
+
+    <update id="markAllReadByType">
+        UPDATE notification SET is_read = 1
+        WHERE user_id = #{userId} AND is_read = 0
+        <if test="type != null and type != ''">
+            AND notice_type = #{type}
+        </if>
+    </update>
+
+</mapper>

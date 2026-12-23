@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.AnnouncementMapper">
+
+    <select id="listActive" resultType="com.campus.sports.domain.entity.Announcement">
+        SELECT a.announcement_id, a.title, a.content, a.level, a.pinned, a.active,
+               a.publisher_id, u.name AS publisher_name, a.created_at
+        FROM announcement a
+        LEFT JOIN sys_user u ON u.user_id = a.publisher_id
+        WHERE a.active = 1
+        ORDER BY a.pinned DESC, a.announcement_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="announcementId">
+        INSERT INTO announcement (title, content, level, pinned, active, publisher_id)
+        VALUES (#{title}, #{content}, #{level}, #{pinned}, 1, #{publisherId})
+    </insert>
+
+    <update id="deactivate">
+        UPDATE announcement SET active = 0 WHERE announcement_id = #{announcementId} AND active = 1
+    </update>
+
+</mapper>

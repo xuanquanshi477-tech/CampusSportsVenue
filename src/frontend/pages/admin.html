@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理端 · 校园体育设施</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/agent.css">
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <div class="brand">管理端</div>
+    <div id="who" class="who"></div>
+  </div>
+  <div class="nav">
+    <a href="/pages/slots.html" data-role="booker">查空场</a>
+    <a href="/pages/teamups.html" data-role="booker">组局</a>
+    <a href="/pages/my.html" data-role="booker">我的预约</a>
+    <a href="/pages/messages.html">消息</a>
+    <a href="/pages/admin.html" class="active" data-role="admin">管理端</a>
+    <a href="javascript:auth.logout()">退出</a>
+  </div>
+</div>
+
+<div class="wrap wide">
+  <div class="page-head">
+    <div class="board-no">Control / 03</div>
+    <div>
+      <h1>管理端</h1>
+      <div class="sub" id="adminSub">按角色分工：场馆运维、场地停用、统计分析；体育部兼管周期计划、活动征用、申诉、规则与审计</div>
+    </div>
+  </div>
+
+  <div class="card" id="noPerm" style="display:none">
+    <h2>无访问权限</h2>
+    <div class="small muted">
+      管理端仅对<b>场馆管理员（V1001）</b>与<b>体育部管理员（A1001）</b>开放，当前角色：<span id="myRole">-</span>。
+    </div>
+  </div>
+
+  <div id="adminWrap">
+    <div class="tabs" id="tabs">
+      <button data-tab="ops" class="on">运维</button>
+      <button data-tab="venue" data-role="sports-admin">场地管理</button>
+      <button data-tab="equipment">器材借用</button>
+      <button data-tab="closure">场地停用</button>
+      <button data-tab="plan" data-role="sports-admin">周期计划</button>
+      <button data-tab="activity" data-role="sports-admin">活动征用</button>
+      <button data-tab="appeal" data-role="sports-admin">申诉处理</button>
+      <button data-tab="rule" data-role="sports-admin">规则调参</button>
+      <button data-tab="stat">统计分析</button>
+      <button data-tab="audit" data-role="sports-admin">审计日志</button>
+    </div>
+
+    <!-- ================= 运维 ================= -->
+    <div class="tab-pane on" data-pane="ops">
+      <div class="card">
+        <h2>运维操作</h2>
+        <div class="op-grid">
+          <div class="op" data-role="sports-admin">
+            <div class="op-head">
+              <span class="op-title">① 生成可约时段</span>
+              <span class="op-tag">每日 01:00 自动</span>
+            </div>
+            <div class="op-desc">
+              按<b>时段模板</b>给每块场地生成未来 14 天、每天 14 个时段的记录（16 块场地约 3136 条）。<br>
+              已存在的场次自动跳过，可放心重复点。
+            </div>
+            <button class="primary" id="btnGenerate">立即生成</button>
+            <div class="op-result" id="genResult">尚未执行</div>
+          </div>
+
+          <div class="op">
+            <div class="op-head">
+              <span class="op-title">② 超时释放与收尾</span>
+              <span class="op-tag">每 5 分钟自动</span>
+            </div>
+            <div class="op-desc">
+              把<b>超时未支付</b>的预约自动取消并释放时段（不扣分）；把<b>超时未核销</b>的预约置为"爽约"（释放时段、扣 10 信用分、发通知）；同时把已核销且已结束的预约收尾为"已完成"。
+            </div>
+            <button id="btnRelease">立即执行</button>
+            <div class="op-result" id="relResult">尚未执行</div>
+          </div>
+        </div>
+        <div class="small muted" style="margin-top:12px">
+          ① 属体育部管理员职责；场馆管理员可执行 ② 与现场核销。
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>现场核销</h2>
+        <div class="op-desc" style="margin-bottom:12px">
+          学生二维码扫不出来时用这里：让学生出示预约页的<b>二维码令牌</b>，粘贴到下面核销。<br>
+          备注会写进核销记录（<code>checkin_record.remark</code>），事后追查"为什么放行"有据可依。
+        </div>
+        <div class="row">
+          <input id="qrToken" class="grow" placeholder="二维码令牌，如 QR-3f9a…" autocomplete="off">
+          <input id="qrRemark" class="grow" maxlength="200" placeholder="备注（可选，如：扫码枪故障，核对学号后放行）">
+          <button class="primary" id="btnManual">核销</button>
+        </div>
+        <div class="op-result" id="manualResult">尚未执行</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">今日待核销看板</h2>
+          <div class="row tight">
+            <input type="date" id="pendingDate" style="height:30px">
+            <input id="pendingKw" placeholder="搜索姓名/学号/场地" style="height:30px;width:160px">
+            <button id="btnReloadPending" class="small">查询</button>
+          </div>
+        </div>
+        <div class="small muted" style="margin-bottom:8px">
+          到场核对身份后可直接点「一键核销」，无需手动复制令牌；仅开场前 30 分钟内至核销截止前可核销，核销同时会自动标记随单预借的器材为「借用中」。
+        </div>
+        <div id="pendingList" class="list"></div>
+      </div>
+    </div>
+
+    <!-- ================= 场地管理（体育部） ================= -->
+    <div class="tab-pane" data-pane="venue" data-role="sports-admin">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">场地类型与模拟收费配置</h2>
+          <button class="primary" id="btnNewVenueType">新增场地类型</button>
+        </div>
+        <div class="hint-inline">
+          这里管理全校场地资源池、具体场地状态（可用/维护/停用）以及模拟收费开关与单价。
+          开启收费后，个人与社团预约会进入「待支付」锁场并弹出模拟收银台；教学与大型活动自动免单。
+        </div>
+        <div id="venueTypeList" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">开放时段模板</h2>
+          <button class="primary" id="btnNewTemplate">新增时段模板</button>
+        </div>
+        <div class="hint-inline">
+          时段生成与周期计划网格校验都以此处的模板为准。新增模板后请到「运维」点一次「生成可约时段」。
+        </div>
+        <div id="templateList" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">场馆公告管理</h2>
+          <button class="primary" id="btnNewAnnouncement">发布公告</button>
+        </div>
+        <div class="small muted" style="margin-bottom:8px">展示在「查空场」页面顶部，便于通知开放调整、赛事安排或天气提醒。</div>
+        <div id="annAdminList" class="list"></div>
+      </div>
+    </div>
+
+    <!-- ================= 器材借用 ================= -->
+    <div class="tab-pane" data-pane="equipment">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">体育器材库存</h2>
+          <button class="primary" id="btnNewEquip" data-role="sports-admin">新增器材</button>
+        </div>
+        <div id="equipStockList"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">器材借用与归还登记</h2>
+          <div class="row tight">
+            <select id="loanStatusFilter">
+              <option value="">全部状态</option>
+              <option value="RESERVED">待领用</option>
+              <option value="BORROWED">借用中</option>
+              <option value="RETURNED">已归还</option>
+              <option value="CANCELLED">已取消</option>
+            </select>
+            <button id="btnReloadLoans" class="small">刷新</button>
+          </div>
+        </div>
+        <div id="equipLoanList" class="list"></div>
+      </div>
+    </div>
+
+    <!-- ================= 场地停用 ================= -->
+    <div class="tab-pane" data-pane="closure">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">场地停用</h2>
+          <button class="primary" id="btnNewClosure">新建停用</button>
+        </div>
+        <div class="hint-inline">
+          雨雪、维修、活动征用都走这里。停用会把范围内的时段置为不可约；
+          若已有预约，默认<b>自动释放并通知本人</b>（不扣信用分），也可选择"有冲突就整笔拒绝"先自行协调。
+          恢复分两种：<b>空闲格</b>回到可约，<b>已作废格</b>保持不可约（人已经被通知改约，不能再放出去）。
+        </div>
+        <div id="closureList" class="list" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- ================= 周期计划 ================= -->
+    <div class="tab-pane" data-pane="plan" data-role="sports-admin">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">周期计划</h2>
+          <button class="primary" id="btnNewPlan">新建计划</button>
+        </div>
+        <div class="hint-inline">
+          教学课表、代表队固定训练走这里：指定"每周几 几点到几点 从哪天到哪天"，系统按周展开。
+          <b>每一周只占一片场地</b>——占满所有场地会直接吃光供给；某周冲突只跳过那一周，不会让整学期排不上。
+          重复提交同一计划会命中幂等，直接返回已有计划。
+        </div>
+        <div id="planResult" class="op-result" style="display:none"></div>
+        <div id="planList" class="list" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- ================= 活动征用 ================= -->
+    <div class="tab-pane" data-pane="activity" data-role="sports-admin">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">临时活动征用</h2>
+          <button class="primary" id="btnNewRequisition">发起征用</button>
+        </div>
+        <div class="hint-inline">
+          校运会、迎新晚会这类校级活动走这里：按「场地 + 日期区间 + 每天时段」整片收走，
+          落一张<b>大型活动预约</b>（能进统计、能查台账），并<b>自动释放</b>冲突的个人预约、
+          通知本人且<b>不扣信用分</b>。<br>
+          与「场地停用」的区别：停用是场地不可用，征用是场地被某个活动合法使用。
+        </div>
+        <div id="activityList" class="list" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- ================= 申诉处理 ================= -->
+    <div class="tab-pane" data-pane="appeal" data-role="sports-admin">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">信用申诉处理</h2>
+          <div class="row tight">
+            <select id="appealFilter">
+              <option value="PENDING">待处理</option>
+              <option value="">全部</option>
+              <option value="APPROVED">已通过</option>
+              <option value="REJECTED">已驳回</option>
+            </select>
+            <button id="btnReloadAppeal">刷新</button>
+          </div>
+        </div>
+        <div class="hint-inline">
+          通过后系统会补一条 <b>APPEAL 正向流水</b>把分加回去，原扣分记录保留——
+          台账上要能看出"扣过、申诉补回"，而不是假装没扣过。
+          驳回时请写处理意见，会原样发给申诉人。
+        </div>
+        <div id="appealList" class="list" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- ================= 规则调参 ================= -->
+    <div class="tab-pane" data-pane="rule" data-role="sports-admin">
+      <div class="card">
+        <h2>优先级与配额规则</h2>
+        <div class="hint-inline">
+          配额解决"谁有资格占多少"：只做先到先得会变成"手快的人通吃"。
+          占比口径 = <b>某日该类型已占时段 ÷ 某日可对外时段</b>（分母不含停用时段）。
+          设成 <span class="num">1.00</span> 表示不限额，教学/活动这类刚性需求通常如此。
+        </div>
+        <div id="rules" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <h2>系统参数</h2>
+        <div class="hint-inline">
+          只允许改下面几项。刻意不做"任意 key 都能写"：这些值会被业务代码直接
+          <code>parseInt</code>，手滑写成"15分钟"会让核销链路在运行时崩掉，所以这里连带做类型校验。
+        </div>
+        <div id="configs" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- ================= 统计分析 ================= -->
+    <div class="tab-pane" data-pane="stat">
+      <div class="card">
+        <h2>统计区间</h2>
+        <div class="row">
+          <input type="date" id="from" class="grow">
+          <input type="date" id="to" class="grow">
+          <select id="statType">
+            <option value="">全部场地</option>
+          </select>
+          <button class="primary" id="btnStat">查询</button>
+          <button id="btnExport">导出 Excel</button>
+        </div>
+        <div id="overview" class="row" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card" id="utilCard">
+        <h2>利用率对比（账面 vs 真实）</h2>
+        <div id="util"></div>
+      </div>
+
+      <div class="card">
+        <h2>需求热力图</h2>
+        <div class="small muted" style="margin-bottom:10px">
+          星期 × 小时的被约次数。深色=抢手，空白=没人要 —— 排班和扩容应看这张图，而不是只看总量。
+        </div>
+        <div id="heat"></div>
+      </div>
+
+      <div class="card">
+        <h2>需求结构（各类型占用占比 vs 配额）</h2>
+        <div class="small muted" style="margin-bottom:10px">
+          绿条=实际占比，红色竖线=该类型的配额上限。条越过红线说明已超额占用（配额是准入检查，不是硬上限）。
+        </div>
+        <div id="demand"></div>
+      </div>
+
+      <div class="card">
+        <h2>爽约率排行</h2>
+        <div class="small muted" style="margin-bottom:10px">
+          只列预约总数 ≥ <b>3</b> 次且确实爽约过的人；爽约 0 次的不上榜，避免把"只约过 1 次"的人推到榜首。
+        </div>
+        <div id="noshows"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">模拟营收与支付流水</h2>
+          <div class="row tight">
+            <select id="payStatusFilter">
+              <option value="">全部状态</option>
+              <option value="PAID">已支付</option>
+              <option value="UNPAID">待支付</option>
+              <option value="REFUNDED">已退款</option>
+              <option value="CLOSED">已关闭</option>
+            </select>
+            <button id="btnReloadPay" class="small">刷新</button>
+          </div>
+        </div>
+        <div id="paySummary" class="row" style="margin-bottom:12px"></div>
+        <div id="payAdminList"></div>
+      </div>
+    </div>
+
+    <!-- ================= 审计日志 ================= -->
+    <div class="tab-pane" data-pane="audit" data-role="sports-admin">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h2 style="margin:0">操作审计</h2>
+          <div class="row tight">
+            <select id="auditTarget">
+              <option value="">全部对象</option>
+              <option value="CLOSURE">场地停用</option>
+              <option value="PLAN">周期计划</option>
+              <option value="ACTIVITY">活动征用</option>
+              <option value="PAYMENT">模拟支付/退款</option>
+              <option value="VENUE_TYPE">场地类型</option>
+              <option value="COURT">具体场地</option>
+              <option value="SLOT_TEMPLATE">时段模板</option>
+              <option value="EQUIPMENT">器材库存</option>
+              <option value="EQUIPMENT_LOAN">器材领还</option>
+              <option value="ANNOUNCEMENT">场馆公告</option>
+              <option value="APPEAL">信用申诉</option>
+              <option value="CONFIG">系统参数</option>
+              <option value="PRIORITY_RULE">配额规则</option>
+              <option value="TEAM_UP">组局</option>
+              <option value="SLOT">时段生成</option>
+              <option value="JOB">定时任务</option>
+              <option value="AUTH">账号安全</option>
+            </select>
+            <button id="btnReloadAudit">刷新</button>
+          </div>
+        </div>
+        <div class="hint-inline">
+          审计不是流水账，是<b>事后追责</b>：谁、什么时候、把什么改成了什么。
+          操作人一律取自登录令牌，入参里的身份一概不认；写审计失败不会影响业务，
+          只在应用日志里留痕。参数调整和申诉处理会记录真实的<b>变更前后值</b>。
+        </div>
+        <div id="auditList" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/request.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/pages/admin.js"></script>
+<script src="/js/agent.js"></script>
+</body>
+</html>

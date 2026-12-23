@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.StatMapper">
+
+    <!--
+      账面利用率 = 被预约时段 / 可预约时段；真实利用率 = 已核销时段 / 可预约时段
+
+      分母口径必须与 QuotaRule 一致：只取 status IN ('FREE','BOOKED')。
+      把 DISABLED / DEPRECATED 算进"可分配资源"的话，一次 90 天闭馆就能把当季利用率
+      压低一半，而且配额与统计两张表会给出互相矛盾的数字。
+    -->
+    <!--
+      真实利用率只认"到此刻为止已经发生过的使用"。
+      活动征用落库时就是 CHECKED_IN（机构占用不走个人核销），如果不加时间边界，
+      三天后才办的活动今天就被算成"真实使用过"，真实利用率会提前虚高。
+      口径：时段整体已经结束（date 早于今天，或今天且开始时间已过）。
+    -->
+    <select id="utilization" resultType="com.campus.sports.domain.dto.vo.UtilizationVO$Item">
+        SELECT vt.type_name                                              AS venueTypeName,
+               SUM(s.status IN ('FREE', 'BOOKED'))                       AS slotTotal,
+               SUM(s.status = 'BOOKED')                                  AS bookedSlots,
+               SUM(s.status = 'BOOKED' AND r.status IN ('CHECKED_IN', 'COMPLETED')
+                   AND (s.slot_date &lt; CURDATE() OR (s.slot_date = CURDATE()
+                        AND s.start_time &lt;= CURTIME())))                 AS checkedSlots,
+               IFNULL(ROUND(SUM(s.status = 'BOOKED')
+                     / NULLIF(SUM(s.status IN ('FREE', 'BOOKED')), 0), 4), 0) AS bookedRatio,
+               IFNULL(ROUND(SUM(s.status = 'BOOKED' AND r.status IN ('CHECKED_IN', 'COMPLETED')
+                     AND (s.slot_date &lt; CURDATE() OR (s.slot_date = CURDATE()
+                          AND s.start_time &lt;= CURTIME())))
+                     / NULLIF(SUM(s.status IN ('FREE', 'BOOKED')), 0), 4), 0) AS realRatio
+        FROM time_slot s
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        LEFT JOIN reservation r ON r.reservation_id = s.reservation_id
+        WHERE s.slot_date BETWEEN #{from} AND #{to}
+        <if test="venueTypeId != null">
+            AND vt.venue_type_id = #{venueTypeId}
+        </if>
+        GROUP BY vt.venue_type_id, vt.type_name
+        ORDER BY vt.venue_type_id
+    </select>
+
+    <!--
+      归属日一律读 reservation 上的下单快照。原来 JOIN time_slot 反查，而取消/爽约
+      会把 time_slot.reservation_id 置空 —— 判爽约等于销毁自己被统计的依据，
+      统计口径直接少掉最该被统计的那批单子。
+      历史数据没有快照（NULL）时回落到时段表。
+    -->
+    <sql id="resDateExpr">
+        COALESCE(r.first_slot_date,
+                 (SELECT MIN(s.slot_date) FROM time_slot s
+                   WHERE s.reservation_id = r.reservation_id))
+    </sql>
+
+    <select id="countReservations" resultType="long">
+        SELECT COUNT(*)
+        FROM reservation r
+        WHERE <include refid="resDateExpr"/> BETWEEN #{from} AND #{to}
+    </select>
+
+    <select id="countCheckedIn" resultType="long">
+        SELECT COUNT(*)
+        FROM reservation r
+        WHERE r.status IN ('CHECKED_IN', 'COMPLETED')
+          AND <include refid="resDateExpr"/> BETWEEN #{from} AND #{to}
+    </select>
+
+    <!-- 爽约率：分母取该用户在区间内产生的预约数（按预约首个时段日期归属） -->
+    <select id="noShowRanking" resultType="com.campus.sports.domain.dto.vo.NoShowRankVO">
+        SELECT u.user_id            AS userId,
+               u.account            AS account,
+               u.name               AS name,
+               u.department         AS department,
+               COUNT(*)                                                      AS total,
+               SUM(r.status = 'NO_SHOW')                                     AS noShow,
+               ROUND(SUM(r.status = 'NO_SHOW') / COUNT(*), 4)                AS noShowRate,
+               MIN(r.first_slot_date)                                        AS firstAt,
+               MAX(r.last_slot_date)                                         AS lastAt
+        FROM reservation r
+        JOIN sys_user u ON u.user_id = r.user_id
+        WHERE <include refid="resDateExpr"/> BETWEEN #{from} AND #{to}
+        GROUP BY u.user_id, u.account, u.name, u.department
+        HAVING COUNT(*) &gt;= #{minTotal}
+        ORDER BY noShowRate DESC, total DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 热力图：只统计真正被占用的时段（BOOKED / 已核销），DAYOFWEEK 周日=1，转成周一=1 -->
+    <select id="heatmapCells" resultType="com.campus.sports.domain.dto.vo.HeatmapVO$Cell">
+        SELECT (CASE WHEN DAYOFWEEK(s.slot_date) = 1 THEN 7
+                     ELSE DAYOFWEEK(s.slot_date) - 1 END) AS dayOfWeek,
+               HOUR(s.start_time)                          AS hour,
+               COUNT(*)                                    AS count
+        FROM time_slot s
+        JOIN court c ON c.court_id = s.court_id
+        WHERE s.slot_date BETWEEN #{from} AND #{to}
+          AND s.status = 'BOOKED'
+        <if test="venueTypeId != null">
+            AND c.venue_type_id = #{venueTypeId}
+        </if>
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+    </select>
+
+    <select id="demandStructure" resultType="com.campus.sports.domain.dto.vo.DemandStructureVO$Item">
+        SELECT r.res_type                     AS resType,
+               COUNT(*)                       AS slots,
+               COUNT(DISTINCT r.reservation_id) AS reservations
+        FROM time_slot s
+        JOIN reservation r ON r.reservation_id = s.reservation_id
+        WHERE s.slot_date BETWEEN #{from} AND #{to}
+          AND s.status = 'BOOKED'
+        GROUP BY r.res_type
+        ORDER BY slots DESC
+    </select>
+
+    <!-- 导出明细：以 reservation 为主表（含取消/爽约/停用释放的历史单，不把未预约空闲格子塞进台账） -->
+    <select id="exportRows" resultType="java.util.LinkedHashMap">
+        SELECT DATE_FORMAT(<include refid="resDateExpr"/>, '%Y-%m-%d') AS slotDate,
+               vt.type_name                                           AS venueTypeName,
+               COALESCE(c.court_no, '')                               AS courtNo,
+               CASE
+                   WHEN r.first_start_time IS NOT NULL AND r.last_end_time IS NOT NULL
+                       THEN CONCAT(DATE_FORMAT(r.first_start_time, '%H:%i'), '-', DATE_FORMAT(r.last_end_time, '%H:%i'))
+                   ELSE ''
+               END                                                    AS timeRange,
+               r.res_type                                             AS resType,
+               r.status                                               AS status,
+               DATE_FORMAT(r.checkin_deadline, '%Y-%m-%d %H:%i')      AS checkinDeadline,
+               CASE WHEN ck.checkin_id IS NULL THEN '未核销' ELSE '已核销' END AS checkinFlag
+        FROM reservation r
+        JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        LEFT JOIN court c ON c.court_id = r.court_id
+        LEFT JOIN checkin_record ck ON ck.reservation_id = r.reservation_id
+        WHERE <include refid="resDateExpr"/> BETWEEN #{from} AND #{to}
+        <if test="venueTypeId != null">
+            AND r.venue_type_id = #{venueTypeId}
+        </if>
+        ORDER BY <include refid="resDateExpr"/>, vt.venue_type_id, c.court_no, r.first_start_time, r.reservation_id
+        LIMIT 20000
+    </select>
+
+</mapper>

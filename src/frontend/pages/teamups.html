@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>组局广场 · 校园体育设施</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/agent.css">
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <div class="brand">校园体育设施借用</div>
+    <div id="who" class="who"></div>
+  </div>
+  <div class="nav">
+    <a href="/pages/slots.html" data-role="booker">查空场</a>
+    <a href="/pages/teamups.html" class="active" data-role="booker">组局</a>
+    <a href="/pages/my.html" data-role="booker">我的预约</a>
+    <a href="/pages/messages.html">消息</a>
+    <a href="/pages/admin.html" data-role="admin">管理端</a>
+    <a href="javascript:auth.logout()">退出</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="board-no">Squad / 04</div>
+    <div>
+      <h1>组局广场</h1>
+      <div class="sub">凑齐人数才占场 —— 招募期间不锁时段，人齐那一刻自动转成正式预约</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <select id="sportFilter" class="grow">
+        <option value="">全部运动项目</option>
+      </select>
+      <input type="date" id="dateFilter" class="grow">
+      <button id="btnClear">不限日期</button>
+      <button class="primary" id="btnNew" data-role="booker">发起组局</button>
+    </div>
+    <div class="small muted" style="margin-top:8px">
+      右侧「我的组局」可以看到自己发起和报名的全部记录，包含已流局、已取消的历史。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">招募中</h2>
+      <span id="countHint" class="small muted"></span>
+    </div>
+    <div id="teamups" class="list"></div>
+  </div>
+
+  <div class="card">
+    <h2>我的组局</h2>
+    <div class="small muted" style="margin-bottom:10px">
+      发起人取消后组局立即结束；满员时若场地刚被抢走，状态会变成「已流局」并通知所有成员。
+    </div>
+    <div id="mine" class="list"></div>
+  </div>
+</div>
+
+<script src="/js/request.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/pages/teamups.js"></script>
+<script src="/js/agent.js"></script>
+</body>
+</html>

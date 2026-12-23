@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的预约 · 校园体育设施</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/agent.css">
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <div class="brand">校园体育设施借用</div>
+    <div id="who" class="who"></div>
+  </div>
+  <div class="nav">
+    <a href="/pages/slots.html" data-role="booker">查空场</a>
+    <a href="/pages/teamups.html" data-role="booker">组局</a>
+    <a href="/pages/my.html" class="active" data-role="booker">我的预约</a>
+    <a href="/pages/messages.html">消息</a>
+    <a href="/pages/admin.html" data-role="admin">管理端</a>
+    <a href="javascript:auth.logout()">退出</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="board-no">Records / 02</div>
+    <div>
+      <h1>我的预约</h1>
+      <div class="sub">核销截止前扫码确认到场；按时取消不扣信用分</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="grow">
+        <div class="small muted">信用分</div>
+        <div id="credit" class="num" style="font-size:32px;font-weight:700;letter-spacing:-.03em;line-height:1.1">-</div>
+      </div>
+      <div class="grow">
+        <div class="small muted">状态</div>
+        <div id="accStatus" class="small">-</div>
+      </div>
+      <div class="grow">
+        <div class="small muted">未读消息</div>
+        <div id="unread" class="small">-</div>
+      </div>
+      <div class="row tight">
+        <button id="btnPwd">修改密码</button>
+        <button id="btnRefresh">刷新</button>
+      </div>
+    </div>
+    <div id="myStats" class="stat-strip"></div>
+  </div>
+
+  <div class="card">
+    <h2>我的预约</h2>
+    <div class="row" style="margin-bottom:10px">
+      <select id="statusFilter">
+        <option value="">全部状态</option>
+        <option value="UNPAID">待支付</option>
+        <option value="PENDING">待核销</option>
+        <option value="CHECKED_IN">已核销</option>
+        <option value="COMPLETED">已完成</option>
+        <option value="CANCELLED">已取消</option>
+        <option value="NO_SHOW">爽约</option>
+      </select>
+    </div>
+    <div id="list" class="list"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">我的器材借用</h2>
+      <button class="small primary" id="btnBorrowEquip">借用器材</button>
+    </div>
+    <div class="small muted" style="margin-bottom:8px">预约场地时可顺带预借，也可在此单独借用；到场核销自动领用，用完归还前台由管理员入库。</div>
+    <div id="equipLoans" class="list"></div>
+  </div>
+
+  <div class="card">
+    <h2>模拟支付与退款记录</h2>
+    <div id="payOrders"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">我的候补</h2>
+      <span class="small muted" id="waitHint"></span>
+    </div>
+    <div id="waitlist" class="list"></div>
+  </div>
+
+  <div class="card">
+    <h2>信用流水</h2>
+    <div id="credits"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">信用申诉</h2>
+      <span class="small muted">一次判罚只有一次机会</span>
+    </div>
+    <div class="hint-inline" style="margin-bottom:10px">
+      只能对<b>扣分</b>记录申诉，且需在判罚后 <b>90 天</b>内提交。体育部通过后会补回分数，
+      原扣分记录仍保留在流水里，台账能看出"扣过 → 申诉补回"的完整链条。
+    </div>
+    <div class="small muted" style="margin:4px 0">可申诉的扣分记录</div>
+    <div id="appealable" class="list"></div>
+    <div class="small muted" style="margin:14px 0 4px">我的申诉</div>
+    <div id="appealList" class="list"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">站内消息</h2>
+      <div class="row tight">
+        <a class="small" href="/pages/messages.html">去消息中心 →</a>
+        <button id="btnReadAll" class="small">全部标为已读</button>
+      </div>
+    </div>
+    <div id="notices" class="list"></div>
+  </div>
+</div>
+
+<script src="/js/request.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/pages/my.js"></script>
+<script src="/js/agent.js"></script>
+</body>
+</html>

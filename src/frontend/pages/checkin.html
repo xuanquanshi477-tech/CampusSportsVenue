@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>扫码核销 · 校园体育设施</title>
+  <link rel="stylesheet" href="/css/base.css">
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <div class="brand">到场核销</div>
+    <div id="who" class="who"></div>
+  </div>
+  <div class="nav">
+    <a href="/pages/slots.html">查空场</a>
+    <a href="/pages/my.html">我的预约</a>
+    <a href="/pages/messages.html">消息</a>
+    <a href="javascript:auth.logout()">退出</a>
+  </div>
+</div>
+
+<div class="wrap" style="max-width:480px">
+  <div class="page-head">
+    <div class="board-no">Check-in / 04</div>
+    <div>
+      <h1>到场核销</h1>
+      <div class="sub">需在预约开始后 15 分钟内完成</div>
+    </div>
+  </div>
+
+  <div class="card" style="text-align:center">
+    <h2>确认本次使用</h2>
+    <div class="small muted" id="tokenText">读取令牌…</div>
+    <div id="result" style="margin:16px 0"></div>
+    <button class="primary" id="btnCheckin" disabled>确认核销</button>
+  </div>
+  <div class="card small muted">
+    核销需在预约开始后 15 分钟内完成；超过截止时间预约会被自动释放并记爽约。
+  </div>
+</div>
+
+<script src="/js/request.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/pages/checkin.js"></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.ClosureMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="closureId">
+        INSERT INTO closure_record (venue_type_id, court_id, start_date, end_date, reason, operator_id, status)
+        VALUES (#{venueTypeId}, #{courtId}, #{startDate}, #{endDate}, #{reason}, #{operatorId}, #{status})
+    </insert>
+
+    <sql id="viewCols">
+        cr.closure_id, cr.venue_type_id, cr.court_id, cr.start_date, cr.end_date,
+        cr.reason, cr.operator_id, cr.status, cr.created_at,
+        vt.type_name AS venue_type_name,
+        c.court_no AS court_no
+    </sql>
+
+    <select id="getById" resultType="com.campus.sports.domain.entity.ClosureRecord">
+        SELECT <include refid="viewCols"/>
+        FROM closure_record cr
+        JOIN venue_type vt ON vt.venue_type_id = cr.venue_type_id
+        LEFT JOIN court c ON c.court_id = cr.court_id
+        WHERE cr.closure_id = #{closureId}
+    </select>
+
+    <select id="list" resultType="com.campus.sports.domain.entity.ClosureRecord">
+        SELECT <include refid="viewCols"/>
+        FROM closure_record cr
+        JOIN venue_type vt ON vt.venue_type_id = cr.venue_type_id
+        LEFT JOIN court c ON c.court_id = cr.court_id
+        <where>
+            <if test="status != null and status != ''">
+                cr.status = #{status}
+            </if>
+        </where>
+        ORDER BY cr.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markClosed">
+        UPDATE closure_record SET status = 'CLOSED'
+         WHERE closure_id = #{closureId} AND status = 'ACTIVE'
+    </update>
+
+    <update id="markClosedForce">
+        UPDATE closure_record SET status = 'CLOSED'
+         WHERE closure_id = #{closureId}
+    </update>
+
+    <select id="listExpiredIds" resultType="long">
+        SELECT closure_id
+        FROM closure_record
+        WHERE status = 'ACTIVE' AND end_date &lt; #{today}
+        ORDER BY end_date
+        LIMIT #{limit}
+    </select>
+
+    <!-- 日期区间求交：start_date <= to AND end_date >= from -->
+    <select id="listOverlapping" resultType="com.campus.sports.domain.entity.ClosureRecord">
+        SELECT <include refid="viewCols"/>
+        FROM closure_record cr
+        JOIN venue_type vt ON vt.venue_type_id = cr.venue_type_id
+        LEFT JOIN court c ON c.court_id = cr.court_id
+        WHERE cr.status = 'ACTIVE'
+          AND cr.start_date &lt;= #{to}
+          AND cr.end_date &gt;= #{from}
+        ORDER BY cr.venue_type_id, cr.start_date
+    </select>
+
+</mapper>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>消息中心 · 校园体育设施</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/agent.css">
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <div class="brand">校园体育设施借用</div>
+    <div id="who" class="who"></div>
+  </div>
+  <div class="nav">
+    <a href="/pages/slots.html" data-role="booker">查空场</a>
+    <a href="/pages/teamups.html" data-role="booker">组局</a>
+    <a href="/pages/my.html" data-role="booker">我的预约</a>
+    <a href="/pages/messages.html" class="active">消息</a>
+    <a href="/pages/admin.html" data-role="admin">管理端</a>
+    <a href="javascript:auth.logout()">退出</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="board-no">Inbox / 05</div>
+    <div>
+      <h1>消息中心</h1>
+      <div class="sub">预约、候补、组局、申诉、活动征用的通知都汇集在这里</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="grow">
+        <div class="small muted">全部消息</div>
+        <div id="sumTotal" class="num score-lg">-</div>
+      </div>
+      <div class="grow">
+        <div class="small muted">未读</div>
+        <div id="sumUnread" class="num score-lg">-</div>
+      </div>
+      <div class="grow">
+        <div class="small muted">组局</div>
+        <div id="sumTeamup" class="num score-lg">-</div>
+      </div>
+      <div class="grow">
+        <div class="small muted">申诉</div>
+        <div id="sumAppeal" class="num score-lg">-</div>
+      </div>
+      <button id="btnReadAll">全部标为已读</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div class="filter-chips" id="chips">
+        <button class="chip on" data-type="">全部</button>
+        <button class="chip" data-type="RESERVE_OK">预约</button>
+        <button class="chip" data-type="CHECKIN_OK">核销</button>
+        <button class="chip" data-type="PAYMENT">支付</button>
+        <button class="chip" data-type="WAITLIST">候补</button>
+        <button class="chip" data-type="TEAM_UP">组局</button>
+        <button class="chip" data-type="NO_SHOW">爽约</button>
+        <button class="chip" data-type="OFFLINE">停用</button>
+        <button class="chip" data-type="CREDIT">信用</button>
+        <button class="chip" data-type="APPEAL">申诉</button>
+        <button class="chip" data-type="ACTIVITY">活动</button>
+      </div>
+      <label class="small chk-inline">
+        <input type="checkbox" id="unreadOnly"> 只看未读
+      </label>
+    </div>
+    <div id="messages" class="list"></div>
+    <div class="row" style="justify-content:center;margin-top:12px">
+      <button id="btnMore" style="display:none">加载更多</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/request.js"></script>
+<script src="/js/auth.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/pages/messages.js"></script>
+<script src="/js/agent.js"></script>
+</body>
+</html>

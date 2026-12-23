@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园体育设施借用系统</title>
+  <!-- 兜底：JS 未执行时也能进入登录页，不会白屏 -->
+    <meta http-equiv="refresh" content="0; url=/login.html">
+  <link rel="stylesheet" href="/css/base.css">
+  <script>
+    (function () {
+      if (!sessionStorage.getItem('token')) { location.replace('/login.html'); return; }
+      var u = {};
+      try { u = JSON.parse(sessionStorage.getItem('user') || '{}'); } catch (e) { }
+      var admin = u.role === 'VENUE_ADMIN' || u.role === 'SPORTS_ADMIN';
+      location.replace(admin ? '/pages/admin.html' : '/pages/slots.html');
+    })();
+  </script>
+</head>
+<body style="padding:40px;text-align:center;color:var(--ink);font-family:var(--font-cn)">
+  <p>正在进入系统…</p>
+  <p class="small" style="color:var(--ink-2)">
+    如果没有自动跳转，请点击
+    <a href="/login.html">进入登录页</a>
+  </p>
+</body>
+</html>

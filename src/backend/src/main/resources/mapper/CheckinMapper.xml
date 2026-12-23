@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.CheckinMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="checkinId">
+        INSERT INTO checkin_record (reservation_id, user_id, checkin_time, method, operator_id, remark)
+        VALUES (#{reservationId}, #{userId}, #{checkinTime}, #{method}, #{operatorId}, #{remark})
+    </insert>
+
+    <select id="getByReservation" resultType="com.campus.sports.domain.entity.CheckinRecord">
+        SELECT checkin_id, reservation_id, user_id, checkin_time, method, operator_id, remark
+        FROM checkin_record
+        WHERE reservation_id = #{reservationId}
+    </select>
+
+</mapper>

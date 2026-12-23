@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.ConfigMapper">
+
+    <select id="getValue" resultType="string">
+        SELECT config_value FROM sys_config WHERE config_key = #{key} LIMIT 1
+    </select>
+
+    <select id="getPriorityRule" resultType="com.campus.sports.domain.entity.PriorityRule">
+        SELECT rule_id, res_type, priority, quota_ratio, time_window, enabled
+        FROM priority_rule
+        WHERE res_type = #{resType}
+        LIMIT 1
+    </select>
+
+    <select id="lockPriorityRule" resultType="long">
+        SELECT rule_id
+        FROM priority_rule
+        WHERE res_type = #{resType}
+        FOR UPDATE
+    </select>
+
+    <!-- 管理端调参：全量列出，含已停用的，便于对照 -->
+    <select id="listPriorityRules" resultType="com.campus.sports.domain.entity.PriorityRule">
+        SELECT rule_id, res_type, priority, quota_ratio, time_window, enabled
+        FROM priority_rule
+        ORDER BY priority DESC, res_type
+    </select>
+
+    <select id="listConfigs" resultType="com.campus.sports.domain.entity.SysConfig">
+        SELECT config_key, config_value, description
+        FROM sys_config
+        ORDER BY config_key
+    </select>
+
+    <update id="updatePriorityRule">
+        UPDATE priority_rule
+           SET priority = #{priority},
+               quota_ratio = #{quotaRatio},
+               time_window = #{timeWindow},
+               enabled = #{enabled}
+         WHERE res_type = #{resType}
+    </update>
+
+    <update id="upsertValue">
+        INSERT INTO sys_config (config_key, config_value, description)
+        VALUES (#{key}, #{value}, #{description})
+        ON DUPLICATE KEY UPDATE config_value = VALUES(config_value)
+    </update>
+
+</mapper>

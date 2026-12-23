@@ -1,0 +1,14 @@
+校园体育设施借用管理系统 · Windows 交付版
+
+1. 将整个 ZIP 解压到普通文件夹，双击 Start.bat。
+2. 首次启动需要联网。启动器会从官方下载并校验 Java 和 MySQL，约 315 MiB；网络慢时请等待下载完成。若 Windows 缺少 Microsoft Visual C++ 运行库，启动器会打开微软安装程序。
+3. 启动完成会打开登录页。点页面上的学生或体育部演示账号即可登录，演示密码为 123456。
+4. 学生进入查空场页后，点右下角的足球吉祥物。管理端可使用「运营副驾」。要关闭服务，双击 Stop.bat。
+
+适用 Windows 10 或 11 64 位。包内已包含应用、Python 运行时和本地解析助手。MySQL 专用账户、密码及登录令牌密钥会在本机随机生成。助手可离线解析演示提问，无需填写 API Key。
+
+应用、助手和数据库都只监听本机。默认网页端口为 8082，已占用时会自动选择空闲端口。预约和支付均用于演示。
+
+演示数据和启动日志保存在当前 Windows 用户的 %LOCALAPPDATA%\CampusSportsVenue 下。Stop.bat 会保留数据。再次启动请使用同一解压目录。
+
+Python 与随包 Python 依赖的许可证位于 runtime\python 及其 Lib\site-packages。Java 和 MySQL 由启动器直接从各自官网获取，校验信息见 runtime-lock.json。

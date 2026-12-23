@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.PaymentOrderMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="orderId">
+        INSERT INTO payment_order (order_no, reservation_id, user_id, amount, channel, status)
+        VALUES (#{orderNo}, #{reservationId}, #{userId}, #{amount}, #{channel}, #{status})
+    </insert>
+
+    <sql id="viewCols">
+        p.order_id, p.order_no, p.reservation_id, p.user_id, p.amount, p.channel, p.status,
+        p.paid_at, p.refunded_at, p.refund_reason, p.created_at,
+        u.name AS user_name, u.account AS user_account,
+        vt.type_name AS venue_type_name,
+        c.court_no AS court_no,
+        r.first_slot_date AS slot_date,
+        r.first_start_time AS start_time,
+        r.last_end_time AS end_time
+    </sql>
+
+    <sql id="joinTables">
+        FROM payment_order p
+        LEFT JOIN sys_user u ON u.user_id = p.user_id
+        LEFT JOIN reservation r ON r.reservation_id = p.reservation_id
+        LEFT JOIN venue_type vt ON vt.venue_type_id = r.venue_type_id
+        LEFT JOIN court c ON c.court_id = r.court_id
+    </sql>
+
+    <select id="getByReservationId" resultType="com.campus.sports.domain.entity.PaymentOrder">
+        SELECT <include refid="viewCols"/>
+        <include refid="joinTables"/>
+        WHERE p.reservation_id = #{reservationId}
+        LIMIT 1
+    </select>
+
+    <update id="markPaid">
+        UPDATE payment_order
+           SET status = 'PAID',
+               channel = #{channel},
+               paid_at = #{paidAt}
+         WHERE reservation_id = #{reservationId}
+           AND status = 'UNPAID'
+    </update>
+
+    <update id="markRefunded">
+        UPDATE payment_order
+           SET status = 'REFUNDED',
+               refunded_at = #{refundedAt},
+               refund_reason = #{refundReason}
+         WHERE reservation_id = #{reservationId}
+           AND status = 'PAID'
+    </update>
+
+    <update id="markClosed">
+        UPDATE payment_order
+           SET status = 'CLOSED',
+               refund_reason = #{refundReason}
+         WHERE reservation_id = #{reservationId}
+           AND status = 'UNPAID'
+    </update>
+
+    <select id="listByUser" resultType="com.campus.sports.domain.entity.PaymentOrder">
+        SELECT <include refid="viewCols"/>
+        <include refid="joinTables"/>
+        WHERE p.user_id = #{userId}
+        ORDER BY p.order_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listAll" resultType="com.campus.sports.domain.entity.PaymentOrder">
+        SELECT <include refid="viewCols"/>
+        <include refid="joinTables"/>
+        <where>
+            <if test="status != null and status != ''">
+                AND p.status = #{status}
+            </if>
+        </where>
+        ORDER BY p.order_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="summarize" resultType="map">
+        SELECT
+            IFNULL(SUM(CASE WHEN status IN ('PAID', 'REFUNDED') THEN amount ELSE 0 END), 0) AS totalPaidAmount,
+            IFNULL(SUM(CASE WHEN status = 'REFUNDED' THEN amount ELSE 0 END), 0) AS totalRefundedAmount,
+            IFNULL(SUM(CASE WHEN status = 'PAID' THEN amount ELSE 0 END), 0) AS netRevenue,
+            IFNULL(SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END), 0) AS paidCount,
+            IFNULL(SUM(CASE WHEN status = 'REFUNDED' THEN 1 ELSE 0 END), 0) AS refundedCount,
+            IFNULL(SUM(CASE WHEN status = 'UNPAID' THEN 1 ELSE 0 END), 0) AS unpaidCount,
+            IFNULL(SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END), 0) AS closedCount
+        FROM payment_order
+    </select>
+
+    <select id="netRevenueBetween" resultType="java.math.BigDecimal">
+        SELECT
+            (SELECT COALESCE(SUM(amount), 0) FROM payment_order
+             WHERE paid_at &gt;= #{from} AND paid_at &lt; #{until})
+            -
+            (SELECT COALESCE(SUM(amount), 0) FROM payment_order
+             WHERE refunded_at &gt;= #{from} AND refunded_at &lt; #{until})
+    </select>
+
+    <select id="sumPaidByUser" resultType="java.math.BigDecimal">
+        SELECT IFNULL(SUM(amount), 0)
+        FROM payment_order
+        WHERE user_id = #{userId} AND status = 'PAID'
+    </select>
+
+</mapper>

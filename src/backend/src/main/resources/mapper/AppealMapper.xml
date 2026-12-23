@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.AppealMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="appealId">
+        INSERT INTO appeal (credit_id, user_id, reason, status)
+        VALUES (#{creditId}, #{userId}, #{reason}, #{status})
+    </insert>
+
+    <!--
+      注意 credit_record 的列名是 change_value / reservation_id，不是 score。
+      预置的这份 XML 原先写的是 cr.score，属于从没被调用过的死代码，一调用就报 Unknown column；
+      迭代三真正接入申诉时改成真实列名。
+    -->
+    <sql id="viewCols">
+        a.appeal_id, a.credit_id, a.user_id, a.reason, a.status,
+        a.handler_id, a.handled_at, a.handler_remark, a.created_at,
+        u.name AS user_name,
+        cr.change_value AS credit_change_value,
+        cr.event_type AS credit_event,
+        cr.reservation_id AS credit_reservation_id,
+        cr.created_at AS credit_created_at,
+        h.name AS handler_name
+    </sql>
+
+    <sql id="joins">
+        FROM appeal a
+        JOIN sys_user u ON u.user_id = a.user_id
+        JOIN credit_record cr ON cr.credit_id = a.credit_id
+        LEFT JOIN sys_user h ON h.user_id = a.handler_id
+    </sql>
+
+    <select id="getById" resultType="com.campus.sports.domain.entity.Appeal">
+        SELECT <include refid="viewCols"/>
+        <include refid="joins"/>
+        WHERE a.appeal_id = #{appealId}
+    </select>
+
+    <select id="list" resultType="com.campus.sports.domain.entity.Appeal">
+        SELECT <include refid="viewCols"/>
+        <include refid="joins"/>
+        <where>
+            <if test="userId != null">
+                a.user_id = #{userId}
+            </if>
+            <if test="status != null and status != ''">
+                AND a.status = #{status}
+            </if>
+        </where>
+        ORDER BY a.status = 'PENDING' DESC, a.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findExisting" resultType="com.campus.sports.domain.entity.Appeal">
+        SELECT <include refid="viewCols"/>
+        <include refid="joins"/>
+        WHERE a.credit_id = #{creditId}
+          AND a.user_id = #{userId}
+        ORDER BY a.appeal_id DESC
+        LIMIT 1
+    </select>
+
+    <update id="markHandled">
+        UPDATE appeal
+           SET status = #{status}, handler_id = #{handlerId},
+               handled_at = #{handledAt}, handler_remark = #{handlerRemark}
+         WHERE appeal_id = #{appealId} AND status = 'PENDING'
+    </update>
+
+    <select id="countPending" resultType="int">
+        SELECT COUNT(*) FROM appeal WHERE status = 'PENDING'
+    </select>
+
+    <select id="getCreditRecord" resultType="com.campus.sports.domain.entity.CreditRecord">
+        SELECT credit_id, user_id, change_value, balance_after, event_type, reservation_id, created_at
+        FROM credit_record
+        WHERE credit_id = #{creditId}
+    </select>
+
+    <select id="listAppealable" resultType="com.campus.sports.domain.entity.CreditRecord">
+        SELECT c.credit_id, c.user_id, c.change_value, c.balance_after,
+               c.event_type, c.reservation_id, c.created_at
+        FROM credit_record c
+        WHERE c.user_id = #{userId}
+          AND c.change_value &lt; 0
+          AND c.created_at &gt;= #{since}
+          AND NOT EXISTS (SELECT 1 FROM appeal a WHERE a.credit_id = c.credit_id)
+        ORDER BY c.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

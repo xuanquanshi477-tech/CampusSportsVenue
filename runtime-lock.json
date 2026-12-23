@@ -1,0 +1,21 @@
+{
+  "java": {
+    "archive": "OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip",
+    "directory": "jdk-21.0.13.1+2-jre",
+    "size": 49108427,
+    "sha256": "e15ee1e54a5a3b38027a09cedfa87bc3348d7dd3ce50866dd3d9671d7fffc6c1",
+    "urls": [
+      "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip"
+    ]
+  },
+  "mysql": {
+    "archive": "mysql-8.4.13-winx64.zip",
+    "directory": "mysql-8.4.13-winx64",
+    "size": 281154912,
+    "sha256": "e9cd98b1d23f122987b1afca26ad942efec5891481103d48ae3cde237fa3ea54",
+    "urls": [
+      "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-winx64.zip",
+      "https://cdn.mysql.com/archives/mysql-8.4/mysql-8.4.13-winx64.zip"
+    ]
+  }
+}

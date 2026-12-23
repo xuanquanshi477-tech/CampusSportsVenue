@@ -1,0 +1,137 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.VenueMapper">
+
+    <select id="listVenueTypes" resultType="com.campus.sports.domain.entity.VenueType">
+        SELECT vt.venue_type_id, vt.type_name, vt.indoor, vt.court_count, vt.fee_required, vt.fee_per_slot, vt.status
+        FROM venue_type vt
+        <if test="sportId != null">
+            JOIN venue_type_sport vts ON vts.venue_type_id = vt.venue_type_id
+        </if>
+        <where>
+            <if test="venueTypeId != null">AND vt.venue_type_id = #{venueTypeId}</if>
+            <if test="sportId != null">AND vts.sport_id = #{sportId}</if>
+            <if test="indoor != null">AND vt.indoor = #{indoor}</if>
+        </where>
+        ORDER BY vt.venue_type_id
+    </select>
+
+    <select id="getVenueType" resultType="com.campus.sports.domain.entity.VenueType">
+        SELECT venue_type_id, type_name, indoor, court_count, fee_required, fee_per_slot, status
+        FROM venue_type WHERE venue_type_id = #{venueTypeId}
+    </select>
+
+    <select id="listCourts" resultType="com.campus.sports.domain.entity.Court">
+        SELECT court_id, venue_type_id, court_no, status
+        FROM court
+        WHERE venue_type_id = #{venueTypeId} AND status = 'AVAILABLE'
+        ORDER BY court_no
+    </select>
+
+    <select id="getCourt" resultType="com.campus.sports.domain.entity.Court">
+        SELECT court_id, venue_type_id, court_no, status FROM court WHERE court_id = #{courtId}
+    </select>
+
+    <select id="listAllCourts" resultType="com.campus.sports.domain.entity.Court">
+        SELECT court_id, venue_type_id, court_no, status FROM court WHERE status = 'AVAILABLE'
+    </select>
+
+    <select id="listSports" resultType="com.campus.sports.domain.entity.Sport">
+        SELECT sport_id, sport_name FROM sport ORDER BY sport_id
+    </select>
+
+    <select id="listValidTemplates" resultType="com.campus.sports.domain.entity.SlotTemplate">
+        SELECT template_id, venue_type_id, slot_minutes, open_start, open_end, valid_from, valid_to
+        FROM slot_template
+        WHERE valid_from &lt;= #{to} AND valid_to &gt;= #{from}
+        ORDER BY venue_type_id, open_start
+    </select>
+
+    <select id="countVenueTypeByName" resultType="int">
+        SELECT COUNT(1) FROM venue_type WHERE type_name = #{typeName}
+    </select>
+
+    <select id="countVenueSport" resultType="int">
+        SELECT COUNT(1) FROM venue_type_sport
+        WHERE venue_type_id = #{venueTypeId} AND sport_id = #{sportId}
+    </select>
+
+    <insert id="insertVenueType" parameterType="com.campus.sports.domain.entity.VenueType"
+            useGeneratedKeys="true" keyProperty="venueTypeId">
+        INSERT INTO venue_type (type_name, indoor, court_count, fee_required, fee_per_slot, status)
+        VALUES (#{typeName}, #{indoor}, #{courtCount}, #{feeRequired}, IFNULL(#{feePerSlot}, 0), #{status})
+    </insert>
+
+    <insert id="insertVenueTypeSport">
+        INSERT INTO venue_type_sport (venue_type_id, sport_id)
+        VALUES (#{venueTypeId}, #{sportId})
+    </insert>
+
+    <insert id="insertCourt" parameterType="com.campus.sports.domain.entity.Court"
+            useGeneratedKeys="true" keyProperty="courtId">
+        INSERT INTO court (venue_type_id, court_no, status)
+        VALUES (#{venueTypeId}, #{courtNo}, #{status})
+    </insert>
+
+    <insert id="insertTemplate" parameterType="com.campus.sports.domain.entity.SlotTemplate"
+            useGeneratedKeys="true" keyProperty="templateId">
+        INSERT INTO slot_template (venue_type_id, slot_minutes, open_start, open_end, valid_from, valid_to)
+        VALUES (#{venueTypeId}, #{slotMinutes}, #{openStart}, #{openEnd}, #{validFrom}, #{validTo})
+    </insert>
+
+    <select id="listTemplates" resultType="com.campus.sports.domain.dto.vo.SlotTemplateVO">
+        SELECT t.template_id,
+               t.venue_type_id,
+               vt.type_name                                       AS venue_type_name,
+               t.slot_minutes,
+               DATE_FORMAT(t.open_start, '%H:%i:%s')                 AS open_start,
+               DATE_FORMAT(t.open_end, '%H:%i:%s')                   AS open_end,
+               DATE_FORMAT(t.valid_from, '%Y-%m-%d')              AS valid_from,
+               DATE_FORMAT(t.valid_to, '%Y-%m-%d')                AS valid_to
+        FROM slot_template t
+        JOIN venue_type vt ON vt.venue_type_id = t.venue_type_id
+        <where>
+            <if test="venueTypeId != null">AND t.venue_type_id = #{venueTypeId}</if>
+        </where>
+        ORDER BY t.venue_type_id, t.valid_from
+    </select>
+
+    <select id="countOverlappingTemplate" resultType="int">
+        SELECT COUNT(1) FROM slot_template
+        WHERE venue_type_id = #{venueTypeId}
+          AND valid_from &lt;= #{to}
+          AND valid_to &gt;= #{from}
+    </select>
+
+    <update id="updateVenueTypeFee">
+        UPDATE venue_type
+           SET fee_required = #{feeRequired},
+               fee_per_slot = #{feePerSlot}
+         WHERE venue_type_id = #{venueTypeId}
+    </update>
+
+    <update id="incrementCourtCount">
+        UPDATE venue_type SET court_count = court_count + 1 WHERE venue_type_id = #{venueTypeId}
+    </update>
+
+    <select id="listAllCourtsByType" resultType="com.campus.sports.domain.entity.Court">
+        SELECT court_id, venue_type_id, court_no, status
+        FROM court
+        WHERE venue_type_id = #{venueTypeId}
+        ORDER BY court_no
+    </select>
+
+    <select id="countCourtByTypeAndNo" resultType="int">
+        SELECT COUNT(1) FROM court WHERE venue_type_id = #{venueTypeId} AND court_no = #{courtNo}
+    </select>
+
+    <update id="updateCourtStatus">
+        UPDATE court SET status = #{status} WHERE court_id = #{courtId}
+    </update>
+
+    <delete id="deleteTemplate">
+        DELETE FROM slot_template WHERE template_id = #{templateId}
+    </delete>
+
+</mapper>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.PlanMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="planId">
+        INSERT INTO periodic_plan (user_id, club_id, venue_type_id, plan_type, day_of_week,
+                                   start_time, end_time, term, effective_from, effective_to, status)
+        VALUES (#{userId}, #{clubId}, #{venueTypeId}, #{planType}, #{dayOfWeek},
+                #{startTime}, #{endTime}, #{term}, #{effectiveFrom}, #{effectiveTo}, #{status})
+    </insert>
+
+    <sql id="viewCols">
+        p.plan_id, p.user_id, p.club_id, p.venue_type_id, p.plan_type, p.day_of_week,
+        p.start_time, p.end_time, p.term, p.effective_from, p.effective_to, p.status, p.created_at,
+        vt.type_name AS venue_type_name,
+        (SELECT COUNT(*) FROM reservation r WHERE r.plan_id = p.plan_id) AS generated_count
+    </sql>
+
+    <select id="getById" resultType="com.campus.sports.domain.entity.PeriodicPlan">
+        SELECT <include refid="viewCols"/>
+        FROM periodic_plan p
+        JOIN venue_type vt ON vt.venue_type_id = p.venue_type_id
+        WHERE p.plan_id = #{planId}
+    </select>
+
+    <select id="listByUser" resultType="com.campus.sports.domain.entity.PeriodicPlan">
+        SELECT <include refid="viewCols"/>
+        FROM periodic_plan p
+        JOIN venue_type vt ON vt.venue_type_id = p.venue_type_id
+        <where>
+            <if test="userId != null">
+                p.user_id = #{userId}
+            </if>
+            <if test="venueTypeId != null">
+                AND p.venue_type_id = #{venueTypeId}
+            </if>
+        </where>
+        ORDER BY p.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markCancelled">
+        UPDATE periodic_plan SET status = 'CANCELLED'
+         WHERE plan_id = #{planId} AND status = 'ACTIVE'
+    </update>
+
+    <select id="findSame" resultType="com.campus.sports.domain.entity.PeriodicPlan">
+        SELECT <include refid="viewCols"/>
+        FROM periodic_plan p
+        JOIN venue_type vt ON vt.venue_type_id = p.venue_type_id
+        WHERE p.user_id = #{userId}
+          AND p.venue_type_id = #{venueTypeId}
+          AND p.day_of_week = #{dayOfWeek}
+          AND p.start_time = #{startTime}
+          AND p.end_time = #{endTime}
+          AND p.term = #{term}
+          AND p.status = 'ACTIVE'
+        LIMIT 1
+    </select>
+
+    <select id="countReservations" resultType="int">
+        SELECT COUNT(*) FROM reservation WHERE plan_id = #{planId}
+    </select>
+
+    <!-- 每日补展开：仍然生效、且还没到期的计划 -->
+    <select id="listActiveToExpand" resultType="com.campus.sports.domain.entity.PeriodicPlan">
+        SELECT <include refid="viewCols"/>
+        FROM periodic_plan p
+        JOIN venue_type vt ON vt.venue_type_id = p.venue_type_id
+        WHERE p.status = 'ACTIVE'
+          AND p.effective_to &gt;= #{from}
+        ORDER BY p.plan_id
+        LIMIT #{limit}
+    </select>
+
+</mapper>

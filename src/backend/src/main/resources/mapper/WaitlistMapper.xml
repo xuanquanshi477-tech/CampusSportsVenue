@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.WaitlistMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="waitlistId">
+        INSERT INTO waitlist (slot_id, user_id, queue_no, status)
+        VALUES (#{slotId}, #{userId}, #{queueNo}, #{status})
+    </insert>
+
+    <sql id="viewCols">
+        w.waitlist_id, w.slot_id, w.user_id, w.queue_no, w.status,
+        w.notified_at, w.confirm_deadline, w.created_at,
+        s.slot_date, s.start_time, s.end_time,
+        c.court_no, vt.type_name AS venue_type_name
+    </sql>
+
+    <select id="getById" resultType="com.campus.sports.domain.entity.Waitlist">
+        SELECT <include refid="viewCols"/>
+        FROM waitlist w
+        JOIN time_slot s ON s.slot_id = w.slot_id
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE w.waitlist_id = #{waitlistId}
+    </select>
+
+    <select id="getActiveBySlotAndUser" resultType="com.campus.sports.domain.entity.Waitlist">
+        SELECT <include refid="viewCols"/>
+        FROM waitlist w
+        JOIN time_slot s ON s.slot_id = w.slot_id
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE w.slot_id = #{slotId}
+          AND w.user_id = #{userId}
+          AND w.status IN ('WAITING', 'NOTIFIED')
+        LIMIT 1
+    </select>
+
+    <select id="getNotifiedByUserAndSlot" resultType="com.campus.sports.domain.entity.Waitlist">
+        SELECT <include refid="viewCols"/>
+        FROM waitlist w
+        JOIN time_slot s ON s.slot_id = w.slot_id
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE w.slot_id = #{slotId}
+          AND w.user_id = #{userId}
+          AND w.status = 'NOTIFIED'
+        LIMIT 1
+    </select>
+
+    <!-- 队列号取"当前最大号 + 1"，含已结束的记录，避免序号复用造成前后顺序歧义 -->
+    <select id="countBySlot" resultType="int">
+        SELECT COUNT(*) FROM waitlist WHERE slot_id = #{slotId}
+    </select>
+
+    <!-- 排队上限只看 WAITING：NOTIFIED 的已经在确认中，不该挤占新人的名额 -->
+    <select id="countWaitingBySlot" resultType="int">
+        SELECT COUNT(*) FROM waitlist WHERE slot_id = #{slotId} AND status = 'WAITING'
+    </select>
+
+    <select id="listMine" resultType="com.campus.sports.domain.entity.Waitlist">
+        SELECT <include refid="viewCols"/>,
+               (SELECT COUNT(*) + 1 FROM waitlist x
+                 WHERE x.slot_id = w.slot_id
+                   AND x.status IN ('WAITING', 'NOTIFIED')
+                   AND x.queue_no &lt; w.queue_no) AS position
+        FROM waitlist w
+        JOIN time_slot s ON s.slot_id = w.slot_id
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE w.user_id = #{userId}
+        ORDER BY w.status IN ('WAITING', 'NOTIFIED') DESC, w.created_at DESC
+    </select>
+
+    <select id="getHeadBySlot" resultType="com.campus.sports.domain.entity.Waitlist">
+        SELECT <include refid="viewCols"/>
+        FROM waitlist w
+        JOIN time_slot s ON s.slot_id = w.slot_id
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE w.slot_id = #{slotId} AND w.status IN ('WAITING', 'NOTIFIED')
+        ORDER BY (w.status = 'NOTIFIED') DESC, w.queue_no
+        LIMIT 1
+    </select>
+
+    <select id="listWaitingBySlot" resultType="com.campus.sports.domain.entity.Waitlist">
+        SELECT <include refid="viewCols"/>
+        FROM waitlist w
+        JOIN time_slot s ON s.slot_id = w.slot_id
+        JOIN court c ON c.court_id = s.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        WHERE w.slot_id = #{slotId} AND w.status IN ('WAITING', 'NOTIFIED')
+        ORDER BY w.queue_no
+    </select>
+
+    <!-- 条件更新：只有 WAITING 能转 NOTIFIED，并发下只有一个人能成功 → 时段不会被重复通知 -->
+    <update id="markNotified">
+        UPDATE waitlist
+           SET status = 'NOTIFIED',
+               notified_at = NOW(),
+               confirm_deadline = #{deadline}
+         WHERE waitlist_id = #{waitlistId}
+           AND status = 'WAITING'
+    </update>
+
+    <!-- 确认补位成功：NOTIFIED → CONFIRMED，且只在确认窗口内有效，与 markExpired 互斥 -->
+    <update id="markConfirmed">
+        UPDATE waitlist SET status = 'CONFIRMED'
+         WHERE waitlist_id = #{waitlistId}
+           AND status = 'NOTIFIED'
+           AND (confirm_deadline IS NULL OR confirm_deadline &gt;= NOW())
+    </update>
+
+    <update id="markExpired">
+        UPDATE waitlist SET status = 'EXPIRED'
+         WHERE waitlist_id = #{waitlistId}
+           AND status = 'NOTIFIED'
+           AND confirm_deadline &lt; NOW()
+    </update>
+
+    <update id="markCancelled">
+        UPDATE waitlist SET status = 'CANCELLED'
+         WHERE waitlist_id = #{waitlistId}
+           AND user_id = #{userId}
+           AND status IN ('WAITING', 'NOTIFIED')
+    </update>
+
+    <select id="listExpiredIds" resultType="long">
+        SELECT waitlist_id
+        FROM waitlist
+        WHERE status = 'NOTIFIED' AND confirm_deadline &lt; #{now}
+        ORDER BY confirm_deadline
+        LIMIT #{limit}
+    </select>
+
+    <!-- 查空场页用：整日一次取回，position 在同一条 SQL 里算好 -->
+    <select id="listActiveByDate" resultType="com.campus.sports.domain.entity.Waitlist">
+        SELECT w.waitlist_id, w.slot_id, w.user_id, w.queue_no, w.status,
+               w.notified_at, w.confirm_deadline, w.created_at,
+               (SELECT COUNT(*) + 1 FROM waitlist x
+                 WHERE x.slot_id = w.slot_id
+                   AND x.status IN ('WAITING', 'NOTIFIED')
+                   AND x.queue_no &lt; w.queue_no) AS position
+        FROM waitlist w
+        JOIN time_slot s ON s.slot_id = w.slot_id
+        WHERE s.slot_date = #{slotDate}
+          AND w.status IN ('WAITING', 'NOTIFIED')
+        ORDER BY w.slot_id, w.queue_no
+    </select>
+
+</mapper>

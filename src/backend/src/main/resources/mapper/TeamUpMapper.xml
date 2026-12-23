@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.TeamUpMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="teamUpId">
+        INSERT INTO team_up (organizer_id, sport_id, court_id, slot_date, start_time, end_time,
+                             target_count, current_count, status, deadline)
+        VALUES (#{organizerId}, #{sportId}, #{courtId}, #{slotDate}, #{startTime}, #{endTime},
+                #{targetCount}, #{currentCount}, #{status}, #{deadline})
+    </insert>
+
+    <sql id="viewCols">
+        t.team_up_id, t.organizer_id, t.sport_id, t.court_id, t.slot_date, t.start_time, t.end_time,
+        t.target_count, t.current_count, t.status, t.deadline, t.reservation_id, t.created_at,
+        sp.sport_name AS sport_name,
+        c.court_no AS court_no,
+        vt.type_name AS venue_type_name,
+        u.name AS organizer_name
+    </sql>
+
+    <sql id="joinTables">
+        FROM team_up t
+        JOIN sport sp ON sp.sport_id = t.sport_id
+        JOIN court c ON c.court_id = t.court_id
+        JOIN venue_type vt ON vt.venue_type_id = c.venue_type_id
+        JOIN sys_user u ON u.user_id = t.organizer_id
+    </sql>
+
+    <select id="getById" resultType="com.campus.sports.domain.entity.TeamUp">
+        SELECT <include refid="viewCols"/>
+        <include refid="joinTables"/>
+        WHERE t.team_up_id = #{teamUpId}
+    </select>
+
+    <!-- 组局广场：只出"还在招募且没过截止"的，viewerId 用来决定按钮是"报名"还是"已报名" -->
+    <select id="listRecruiting" resultType="com.campus.sports.domain.entity.TeamUp">
+        SELECT <include refid="viewCols"/>,
+               EXISTS (SELECT 1 FROM team_up_member m
+                        WHERE m.team_up_id = t.team_up_id AND m.user_id = #{viewerId}) AS joined
+        <include refid="joinTables"/>
+        WHERE t.status = 'RECRUITING' AND t.deadline &gt; NOW()
+        <if test="sportId != null">
+            AND t.sport_id = #{sportId}
+        </if>
+        <if test="slotDate != null">
+            AND t.slot_date = #{slotDate}
+        </if>
+        ORDER BY t.slot_date, t.start_time
+        LIMIT #{limit}
+    </select>
+
+    <select id="getDetail" resultType="com.campus.sports.domain.entity.TeamUp">
+        SELECT <include refid="viewCols"/>,
+               EXISTS (SELECT 1 FROM team_up_member m
+                        WHERE m.team_up_id = t.team_up_id AND m.user_id = #{viewerId}) AS joined
+        <include refid="joinTables"/>
+        WHERE t.team_up_id = #{teamUpId}
+    </select>
+
+    <select id="listByOrganizer" resultType="com.campus.sports.domain.entity.TeamUp">
+        SELECT <include refid="viewCols"/>, 1 AS joined
+        <include refid="joinTables"/>
+        WHERE t.organizer_id = #{organizerId}
+        ORDER BY t.team_up_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="listJoined" resultType="com.campus.sports.domain.entity.TeamUp">
+        SELECT <include refid="viewCols"/>, 1 AS joined
+        <include refid="joinTables"/>
+        WHERE t.organizer_id &lt;&gt; #{userId}
+          AND EXISTS (SELECT 1 FROM team_up_member m
+                       WHERE m.team_up_id = t.team_up_id AND m.user_id = #{userId})
+        ORDER BY t.team_up_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insertMember">
+        INSERT INTO team_up_member (team_up_id, user_id)
+        VALUES (#{teamUpId}, #{userId})
+    </insert>
+
+    <delete id="deleteMember">
+        DELETE FROM team_up_member
+        WHERE team_up_id = #{teamUpId} AND user_id = #{userId}
+    </delete>
+
+    <select id="countMembers" resultType="int">
+        SELECT COUNT(*) FROM team_up_member WHERE team_up_id = #{teamUpId}
+    </select>
+
+    <select id="listMembers" resultType="com.campus.sports.domain.entity.TeamUpMember">
+        SELECT m.member_id, m.team_up_id, m.user_id, m.joined_at, u.name AS user_name
+        FROM team_up_member m
+        JOIN sys_user u ON u.user_id = m.user_id
+        WHERE m.team_up_id = #{teamUpId}
+        ORDER BY m.joined_at
+    </select>
+
+    <!-- 条件更新：只有 RECRUITING 且未满员才能 +1，满员后并发报名会被拒 -->
+    <update id="increaseCount">
+        UPDATE team_up
+           SET current_count = current_count + 1
+         WHERE team_up_id = #{teamUpId}
+           AND status = 'RECRUITING'
+           AND current_count &lt; target_count
+    </update>
+
+    <update id="decreaseCount">
+        UPDATE team_up
+           SET current_count = current_count - 1
+         WHERE team_up_id = #{teamUpId}
+           AND status = 'RECRUITING'
+           AND current_count &gt; 1
+    </update>
+
+    <update id="markFormed">
+        UPDATE team_up
+           SET status = 'FORMED', reservation_id = #{reservationId}
+         WHERE team_up_id = #{teamUpId} AND status = 'RECRUITING'
+    </update>
+
+    <update id="markExpired">
+        UPDATE team_up SET status = 'EXPIRED'
+         WHERE team_up_id = #{teamUpId} AND status = 'RECRUITING'
+    </update>
+
+    <update id="markCancelled">
+        UPDATE team_up SET status = 'CANCELLED'
+         WHERE team_up_id = #{teamUpId}
+           AND organizer_id = #{organizerId}
+           AND status = 'RECRUITING'
+    </update>
+
+    <update id="markCancelledByAdmin">
+        UPDATE team_up SET status = 'CANCELLED'
+         WHERE team_up_id = #{teamUpId} AND status = 'RECRUITING'
+    </update>
+
+    <select id="listExpiredIds" resultType="long">
+        SELECT team_up_id
+        FROM team_up
+        WHERE status = 'RECRUITING' AND deadline &lt; #{now}
+        ORDER BY deadline
+        LIMIT #{limit}
+    </select>
+
+</mapper>

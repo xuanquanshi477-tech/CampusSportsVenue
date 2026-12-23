@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.sports.mapper.AuditMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="logId">
+        INSERT INTO audit_log (operator_id, action, target_type, target_id, before_value, after_value, ip)
+        VALUES (#{operatorId}, #{action}, #{targetType}, #{targetId},
+                #{beforeValue}, #{afterValue}, #{ip})
+    </insert>
+
+    <select id="list" resultType="com.campus.sports.domain.entity.AuditLog">
+        SELECT a.log_id, a.operator_id, a.action, a.target_type, a.target_id,
+               a.before_value, a.after_value, a.ip, a.created_at,
+               u.name AS operator_name
+        FROM audit_log a
+        LEFT JOIN sys_user u ON u.user_id = a.operator_id
+        <where>
+            <if test="targetType != null and targetType != ''">
+                a.target_type = #{targetType}
+            </if>
+            <if test="action != null and action != ''">
+                AND a.action = #{action}
+            </if>
+            <if test="operatorId != null">
+                AND a.operator_id = #{operatorId}
+            </if>
+        </where>
+        ORDER BY a.log_id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

@@ -1,0 +1,7 @@
+.workbuddy/
+__pycache__/
+*.pyc
+*.log
+logs/
+local-settings.json
+mysql-data/
